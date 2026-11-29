@@ -52,6 +52,7 @@ const makeParkingRepository = (
 const makeCommentRepository = (
   overrides: Partial<jest.Mocked<CommentRepository>> = {},
 ): jest.Mocked<CommentRepository> => ({
+  findById: jest.fn(),
   findRecentByParkingId: jest.fn().mockResolvedValue([]),
   findPageByParkingId: jest.fn().mockResolvedValue([]),
   create: jest.fn(),

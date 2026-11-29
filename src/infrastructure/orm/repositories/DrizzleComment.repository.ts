@@ -10,6 +10,19 @@ import { CommentMapper } from '../mapper/Comment.mapper';
 export class DrizzleCommentRepository implements CommentRepository {
   constructor(private readonly drizzleService: DrizzleService) {}
 
+  async findById(id: string): Promise<Comment | null> {
+    const [row] = await this.drizzleService.db
+      .select({ comment: comments, author: users })
+      .from(comments)
+      .innerJoin(users, eq(comments.authorId, users.id))
+      .where(eq(comments.id, id))
+      .limit(1);
+
+    return row
+      ? CommentMapper.toDomain({ ...row.comment, author: row.author })
+      : null;
+  }
+
   async findRecentByParkingId(
     parkingId: string,
     limit: number,
