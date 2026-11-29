@@ -45,7 +45,7 @@ seed: ## Parkings gratuits de Reims + communauté fictive (ne fait rien si la ba
 	$(COMPOSE) exec api yarn seed
 
 .PHONY: db-reset
-db-reset: ## Vide les tables et repeuple (signalements frais, compte dev@parkfinder.local)
+db-reset: ## Vide les tables et repeuple (comptes de test et scénarios : voir docs/architecture.md)
 	$(COMPOSE) exec api yarn seed --reset
 
 # --- Qualité ----------------------------------------------------------------
