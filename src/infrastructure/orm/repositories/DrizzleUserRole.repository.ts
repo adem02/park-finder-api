@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, count, eq, ne, sql } from 'drizzle-orm';
 import { UserRoleRepository } from '../../../application/gateway';
 import { RoleVO } from '../../../domain/value-objects/Role.vo';
 import type { StoredRole } from '../../../domain/types/role.types';
@@ -33,6 +33,33 @@ export class DrizzleUserRoleRepository implements UserRoleRepository {
       .returning({ userId: userRoles.userId });
 
     return inserted.length > 0;
+  }
+
+  async grantReplacing(
+    userId: string,
+    role: StoredRole,
+    grantedBy: string,
+  ): Promise<boolean> {
+    const written = await this.drizzleService.db
+      .insert(userRoles)
+      .values({ userId, role, grantedBy })
+      .onConflictDoUpdate({
+        target: userRoles.userId,
+        set: { role, grantedBy, grantedAt: sql`now()` },
+        setWhere: ne(userRoles.role, role),
+      })
+      .returning({ userId: userRoles.userId });
+
+    return written.length > 0;
+  }
+
+  async countWithRole(role: StoredRole): Promise<number> {
+    const [row] = await this.drizzleService.db
+      .select({ total: count() })
+      .from(userRoles)
+      .where(eq(userRoles.role, role));
+
+    return row?.total ?? 0;
   }
 
   async revoke(userId: string, role: StoredRole): Promise<boolean> {

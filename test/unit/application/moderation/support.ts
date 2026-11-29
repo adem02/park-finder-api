@@ -28,6 +28,7 @@ export const makeDependencies = (
     target?: User | null;
     targetRole?: string | null;
     writeSucceeds?: boolean;
+    superAdminCount?: number;
   } = {},
 ) => {
   const users = {
@@ -42,6 +43,8 @@ export const makeDependencies = (
       .fn()
       .mockResolvedValue(RoleVO.create(options.targetRole ?? null)),
     grant: jest.fn().mockResolvedValue(options.writeSucceeds ?? true),
+    grantReplacing: jest.fn().mockResolvedValue(options.writeSucceeds ?? true),
+    countWithRole: jest.fn().mockResolvedValue(options.superAdminCount ?? 2),
     revoke: jest.fn().mockResolvedValue(options.writeSucceeds ?? true),
   };
   const log: jest.Mocked<ModerationLog> = {

@@ -2,6 +2,7 @@ import { ModerationEntry } from '../../../../src/domain/entities/ModerationEntry
 import { InvalidModerationReasonException } from '../../../../src/domain/exceptions/InvalidModerationReason.exception';
 import { ActorVO } from '../../../../src/domain/value-objects/Actor.vo';
 import { RoleVO } from '../../../../src/domain/value-objects/Role.vo';
+import { WorkflowOperatorVO } from '../../../../src/domain/value-objects/WorkflowOperator.vo';
 
 const AT = new Date('2026-11-30T10:00:00.000Z');
 const superAdmin = ActorVO.create('admin-1', RoleVO.create('super_admin'));
@@ -60,5 +61,45 @@ describe('ModerationEntry', () => {
     expect(() => appointed('a'.repeat(501))).toThrow(
       InvalidModerationReasonException,
     );
+  });
+
+  describe('by the super-admin workflow', () => {
+    const operator = WorkflowOperatorVO.create('adem02', '123');
+
+    it('should log a grant with the operator, the run and the previous role', () => {
+      const entry = ModerationEntry.superAdminGranted({
+        id: 'entry-3',
+        operator,
+        targetUserId: 'user-2',
+        previousRole: 'moderator',
+        at: AT,
+      });
+
+      expect(entry.actor).toBe('github:adem02');
+      expect(entry.actorRole).toBe('workflow');
+      expect(entry.action).toBe('super_admin.granted');
+      expect(entry.targetId).toBe('user-2');
+      expect(entry.reason).toBeNull();
+      expect(entry.metadata).toEqual({
+        runId: '123',
+        previousRole: 'moderator',
+      });
+    });
+
+    it('should log a revocation with the run', () => {
+      const entry = ModerationEntry.superAdminRevoked({
+        id: 'entry-4',
+        operator,
+        targetUserId: 'user-2',
+        at: AT,
+      });
+
+      expect(entry.action).toBe('super_admin.revoked');
+      expect(entry.metadata).toEqual({ runId: '123' });
+    });
+  });
+
+  it('should keep no metadata for a team action', () => {
+    expect(appointed().metadata).toBeNull();
   });
 });

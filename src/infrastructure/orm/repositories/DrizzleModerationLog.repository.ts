@@ -17,6 +17,7 @@ export class DrizzleModerationLog implements ModerationLog {
       targetType: entry.targetType,
       targetId: entry.targetId,
       reason: entry.reason,
+      metadata: entry.metadata,
       createdAt: entry.createdAt,
     });
   }
