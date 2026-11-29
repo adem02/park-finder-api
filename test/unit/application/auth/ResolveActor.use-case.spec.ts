@@ -4,6 +4,8 @@ import { RoleVO } from '../../../../src/domain/value-objects/Role.vo';
 
 const makeRepository = (role: RoleVO): jest.Mocked<UserRoleRepository> => ({
   findRoleOf: jest.fn().mockResolvedValue(role),
+  grant: jest.fn(),
+  revoke: jest.fn(),
 });
 
 describe('ResolveActorUseCase', () => {

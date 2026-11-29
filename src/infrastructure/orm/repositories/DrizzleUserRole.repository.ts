@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { UserRoleRepository } from '../../../application/gateway';
 import { RoleVO } from '../../../domain/value-objects/Role.vo';
+import type { StoredRole } from '../../../domain/types/role.types';
 import { DrizzleService } from '../drizzle/Drizzle.service';
 import { userRoles } from '../drizzle/schema';
 
@@ -17,5 +18,29 @@ export class DrizzleUserRoleRepository implements UserRoleRepository {
       .limit(1);
 
     return RoleVO.create(row?.role ?? null);
+  }
+
+  async grant(
+    userId: string,
+    role: StoredRole,
+    grantedBy: string,
+  ): Promise<boolean> {
+    // One role per user (primary key): of two concurrent grants, only one inserts.
+    const inserted = await this.drizzleService.db
+      .insert(userRoles)
+      .values({ userId, role, grantedBy })
+      .onConflictDoNothing({ target: userRoles.userId })
+      .returning({ userId: userRoles.userId });
+
+    return inserted.length > 0;
+  }
+
+  async revoke(userId: string, role: StoredRole): Promise<boolean> {
+    const deleted = await this.drizzleService.db
+      .delete(userRoles)
+      .where(and(eq(userRoles.userId, userId), eq(userRoles.role, role)))
+      .returning({ userId: userRoles.userId });
+
+    return deleted.length > 0;
   }
 }

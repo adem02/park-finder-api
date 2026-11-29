@@ -11,6 +11,7 @@ import {
   varchar,
   customType,
   check,
+  jsonb,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { STORED_ROLES } from '../../../domain/constants/role.constants';
@@ -303,5 +304,32 @@ export const userRoles = pgTable(
       'user_roles_super_admin_granted_by_github',
       sql`${table.role} <> 'super_admin' OR ${table.grantedBy} LIKE 'github:%'`,
     ),
+  ],
+);
+
+/**
+ * Audit log, append-only: a trigger refuses UPDATE and DELETE (except DELETE during the yearly
+ * purge, see migration 0004). `actor` is a user id or `github:<login>`, so no foreign key; ids and
+ * reasons only, never a copy of the moderated content.
+ */
+export const moderationLog = pgTable(
+  'moderation_log',
+  {
+    id: text('id').notNull().primaryKey(),
+    actor: text('actor').notNull(),
+    actorRole: text('actorRole').notNull(),
+    action: text('action').notNull(),
+    targetType: text('targetType').notNull(),
+    targetId: text('targetId').notNull(),
+    reason: text('reason'),
+    metadata: jsonb('metadata'),
+    createdAt: timestamp('createdAt', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('moderation_log_createdAt_idx').on(table.createdAt.desc()),
+    index('moderation_log_actor_idx').on(table.actor),
+    index('moderation_log_target_idx').on(table.targetType, table.targetId),
   ],
 );

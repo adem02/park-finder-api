@@ -21,3 +21,10 @@ export const BADGE_CATALOG = {
     threshold: 90,
   },
 } as const satisfies Record<BadgeType, BadgeCatalog>;
+
+/** Shown to every team member (moderator and above), never stored: see RoleVO.badge(). */
+export const GUARDIAN_BADGE = {
+  id: 'role-guardian',
+  name: 'Gardien',
+  description: 'Member of the moderation team',
+} as const;

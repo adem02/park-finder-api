@@ -73,6 +73,21 @@ describe('RoleVO', () => {
     );
   });
 
+  describe('isTeamMember and badge', () => {
+    it('should not make a plain user a team member, nor give a role badge', () => {
+      expect(roleOf('user').isTeamMember()).toBe(false);
+      expect(roleOf('user').badge()).toBeNull();
+    });
+
+    it.each(['moderator', 'admin', 'super_admin'] as const)(
+      'should give a %s the Gardien badge',
+      (name) => {
+        expect(roleOf(name).isTeamMember()).toBe(true);
+        expect(roleOf(name).badge()?.name).toBe('Gardien');
+      },
+    );
+  });
+
   describe('outranks', () => {
     // Strict hierarchy: user < moderator < admin < super_admin. Equal rank never outranks.
     it.each<[RoleName, RoleName, boolean]>([
