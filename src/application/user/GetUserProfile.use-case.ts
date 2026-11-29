@@ -11,6 +11,8 @@ import type {
   ParkingRepository,
   UserRepository,
 } from '../gateway';
+import { ResolveActorUseCase } from '../auth/ResolveActor.use-case';
+import { ActorVO } from '../../domain/value-objects/Actor.vo';
 import { ResourceNotFoundException } from '../../domain/exceptions/ResourceNotFound.exception';
 import { User } from '../../domain/entities/User';
 import { Badge } from '../../domain/entities/Badge';
@@ -27,6 +29,7 @@ export interface GetUserProfileRequest {
 
 export interface GetUserProfileResponse {
   user: User;
+  actor: ActorVO;
   stats: UserStats;
   badges: Badge[];
   rank: UserRankInfo | null;
@@ -46,6 +49,7 @@ export class GetUserProfileUseCase {
     private readonly leaderboardRepository: LeaderboardRepository,
     @Inject(PARKING_REPOSITORY)
     private readonly parkingRepository: ParkingRepository,
+    private readonly resolveActor: ResolveActorUseCase,
   ) {}
 
   async execute(
@@ -58,15 +62,17 @@ export class GetUserProfileUseCase {
       throw new ResourceNotFoundException(`User with id ${userId} not found`);
     }
 
-    const [stats, badges, rank, recentParkings] = await Promise.all([
+    const [stats, badges, rank, recentParkings, actor] = await Promise.all([
       this.userRepository.findStatsByUserId(userId),
       this.badgeRepository.findByUserId(userId),
       this.leaderboardRepository.getUserRankInfo(userId, getCurrentYearMonth()),
       this.parkingRepository.findByUserId(userId),
+      this.resolveActor.execute({ userId }),
     ]);
 
     return {
       user,
+      actor,
       stats,
       badges,
       rank,

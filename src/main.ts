@@ -1,15 +1,12 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ConfigType } from '@nestjs/config';
-import { ConsoleLogger, ValidationPipe, Logger } from '@nestjs/common';
+import { ConsoleLogger, Logger } from '@nestjs/common';
 import appConfig from './config/app.config';
-import helmet from 'helmet';
-import cookieParser from 'cookie-parser';
-import { buildCorsOptions } from './config/cors';
 import { REFRESH_COOKIE_NAME } from './config/auth.config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { loggerOptionsFromEnv } from './common/logger/logger-options';
-import { requestLogging } from './common/logger/request-logging.middleware';
+import { configureApp } from './configure-app';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -18,24 +15,7 @@ async function bootstrap() {
   const config = app.get<ConfigType<typeof appConfig>>(appConfig.KEY);
   const logger = new Logger('Bootstrap');
 
-  const cors = buildCorsOptions(config.corsOrigin, config.nodeEnv);
-  app.enableCors(cors.options);
-  if (cors.allowsAnyOrigin) {
-    logger.warn('CORS_ORIGIN=* : every origin is allowed (development only).');
-  }
-
-  app.use(requestLogging(new Logger('HTTP')));
-  app.use(cookieParser());
-
-  app.use(helmet());
-
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
+  configureApp(app);
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('PlaceGratos')
