@@ -46,6 +46,7 @@ const makeParkingRepository = (
   findByUserId: jest.fn(),
   deleteById: jest.fn(),
   hasContributionsFromOthers: jest.fn(),
+  lockForUpdate: jest.fn(),
   ...overrides,
 });
 

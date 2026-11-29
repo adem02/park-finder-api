@@ -12,8 +12,6 @@ import type { VoteRepository } from '../../../../src/application/gateway';
 import type { UserRepository } from '../../../../src/application/gateway';
 import type { ParkingRepository } from '../../../../src/application/gateway';
 import { FlagDownvotedParkingUseCase } from '../../../../src/application/report/FlagDownvotedParking.use-case';
-import type { TransactionRunner } from '../../../../src/application/gateway/TransactionRunner';
-import { ParkingScoreVO } from '../../../../src/domain/value-objects/ParkingScore.vo';
 
 const makeUser = (id = 'user-1') =>
   User.reconstitute({
@@ -81,18 +79,17 @@ const makeParkingRepository = (
   findByUserId: jest.fn(),
   deleteById: jest.fn(),
   hasContributionsFromOthers: jest.fn(),
+  lockForUpdate: jest.fn(),
   ...overrides,
 });
 
+/** Runs the vote change at once: the lock, the transaction and the threshold are tested in its own spec. */
 const makeFlagDownvoted = () =>
   ({
-    scoreOf: jest.fn().mockResolvedValue(ParkingScoreVO.create(0, 0)),
-    afterVoteChange: jest.fn().mockResolvedValue(undefined),
+    applyVoteChange: jest.fn(
+      (_parkingId: string, change: () => Promise<void>) => change(),
+    ),
   }) as unknown as jest.Mocked<FlagDownvotedParkingUseCase>;
-
-const immediateTransaction = (): jest.Mocked<TransactionRunner> => ({
-  run: jest.fn((work: () => Promise<unknown>) => work()) as never,
-});
 
 const makeUseCase = (
   overrides: {
@@ -108,19 +105,16 @@ const makeUseCase = (
     execute: jest.fn().mockResolvedValue(undefined),
   } as unknown as jest.Mocked<AwardPointsUseCase>;
   const flagDownvoted = makeFlagDownvoted();
-  const transaction = immediateTransaction();
   const useCase = new VoteUseCase(
     voteRepository,
     userRepository,
     parkingRepository,
     awardPointsUseCase,
     flagDownvoted,
-    transaction,
   );
   return {
     useCase,
     flagDownvoted,
-    transaction,
     voteRepository,
     userRepository,
     parkingRepository,
@@ -136,20 +130,20 @@ const validRequest = {
 
 describe('VoteUseCase', () => {
   describe('moderation threshold', () => {
-    it('should write the vote and check the threshold with the score from before, in one transaction', async () => {
-      const { useCase, flagDownvoted, transaction, voteRepository } =
-        makeUseCase();
-      const before = ParkingScoreVO.create(0, 4);
-      flagDownvoted.scoreOf.mockResolvedValue(before);
+    it('should write the vote through the threshold check of its parking', async () => {
+      const { useCase, flagDownvoted, voteRepository } = makeUseCase();
+      flagDownvoted.applyVoteChange.mockImplementationOnce(() =>
+        Promise.resolve(),
+      );
 
       await useCase.execute({ ...validRequest, type: VoteType.DOWNVOTE });
 
-      expect(transaction.run).toHaveBeenCalledTimes(1);
-      expect(voteRepository.create).toHaveBeenCalled();
-      expect(flagDownvoted.afterVoteChange).toHaveBeenCalledWith(
+      expect(flagDownvoted.applyVoteChange).toHaveBeenCalledWith(
         'parking-1',
-        before,
+        expect.any(Function),
       );
+      // Not written outside the change handed to the check.
+      expect(voteRepository.create).not.toHaveBeenCalled();
     });
 
     it('should not check the threshold when the vote is refused', async () => {
@@ -165,7 +159,7 @@ describe('VoteUseCase', () => {
       );
 
       await expect(useCase.execute(validRequest)).rejects.toThrow();
-      expect(flagDownvoted.afterVoteChange).not.toHaveBeenCalled();
+      expect(flagDownvoted.applyVoteChange).not.toHaveBeenCalled();
     });
   });
 

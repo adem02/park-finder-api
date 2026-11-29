@@ -37,6 +37,7 @@ function makeUseCase(
   const parkingRepository = {
     findById: jest.fn().mockResolvedValue(makeParking()),
     hasContributionsFromOthers: jest.fn().mockResolvedValue(false),
+    lockForUpdate: jest.fn(),
     deleteById: jest.fn().mockResolvedValue(undefined),
     ...overrides.parkings,
   } as unknown as jest.Mocked<ParkingRepository>;
@@ -103,6 +104,7 @@ describe('DeleteParkingUseCase', () => {
     const { useCase, parkingRepository, userRepository } = makeUseCase({
       parkings: {
         hasContributionsFromOthers: jest.fn().mockResolvedValue(true),
+        lockForUpdate: jest.fn(),
       },
     });
 

@@ -1,13 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   PARKING_REPOSITORY,
-  TRANSACTION_RUNNER,
   USER_REPOSITORY,
   VOTE_REPOSITORY,
 } from '../../common/constants/injection-tokens.constants';
 import type {
   ParkingRepository,
-  TransactionRunner,
   UserRepository,
   VoteRepository,
 } from '../gateway';
@@ -33,7 +31,6 @@ export class VoteUseCase {
     @Inject(PARKING_REPOSITORY) private readonly parkingRepo: ParkingRepository,
     private readonly awardPointsUseCase: AwardPointsUseCase,
     private readonly flagDownvoted: FlagDownvotedParkingUseCase,
-    @Inject(TRANSACTION_RUNNER) private readonly transaction: TransactionRunner,
   ) {}
 
   async execute(request: VoteRequest) {
@@ -62,8 +59,7 @@ export class VoteUseCase {
       throw new AlreadyVotedException();
     }
 
-    const scoreBefore = await this.flagDownvoted.scoreOf(parkingId);
-    await this.transaction.run(async () => {
+    await this.flagDownvoted.applyVoteChange(parkingId, async () => {
       if (vote) {
         await this.voteRepository.update(vote.change(type));
       } else {
@@ -77,7 +73,6 @@ export class VoteUseCase {
           }),
         );
       }
-      await this.flagDownvoted.afterVoteChange(parkingId, scoreBefore);
     });
 
     if (!vote) {

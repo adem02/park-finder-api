@@ -98,6 +98,7 @@ const makeParkingRepository = (
   findByUserId: jest.fn().mockResolvedValue([]),
   deleteById: jest.fn(),
   hasContributionsFromOthers: jest.fn(),
+  lockForUpdate: jest.fn(),
   ...overrides,
 });
 

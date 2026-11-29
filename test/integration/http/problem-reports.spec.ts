@@ -317,6 +317,31 @@ describe('Reporting a problem (HTTP integration)', () => {
       expect(await systemReports()).toHaveLength(1);
     });
 
+    it('files it once when simultaneous downvotes take the parking to -5 together', async () => {
+      // At -2, three downvotes at the same time: without the lock on the parking, each one could
+      // read -2 before and -3 after (the others not committed yet) and the crossing would be missed.
+      const parking = await testApp.factory.parking().create();
+      await downvotedTimes(parking.id, 2);
+
+      const tokens = await Promise.all(
+        [1, 2, 3].map(async () =>
+          testApp.tokenFor((await testApp.factory.user().create()).id),
+        ),
+      );
+
+      // Voters and tokens ready first, so the three requests really start together.
+      await Promise.all(
+        tokens.map((token) =>
+          request(testApp.server)
+            .post(`/parkings/${parking.id}/vote?type=DOWNVOTE`)
+            .set('Authorization', `Bearer ${token}`)
+            .expect(201),
+        ),
+      );
+
+      expect(await systemReports()).toHaveLength(1);
+    });
+
     it('hides nothing by itself', async () => {
       const parking = await testApp.factory.parking().create();
       await downvotedTimes(parking.id, 4);
