@@ -170,7 +170,7 @@ describe('DrizzleUserRepository (integration)', () => {
     it('strips the user of anything identifying and of points', async () => {
       const { user } = await seedActiveUser();
 
-      await repository.anonymize(user.id, SYSTEM_USER);
+      await repository.anonymize(user.id, SYSTEM_USER.id);
 
       const [row] = await testDb.drizzleService.db
         .select()
@@ -182,10 +182,10 @@ describe('DrizzleUserRepository (integration)', () => {
       expect(row.points).toBe(0);
     });
 
-    it('hands the parkings over to the system account', async () => {
+    it('hands the parkings over to the system account (created by migration 0007)', async () => {
       const { user, ownParking } = await seedActiveUser();
 
-      await repository.anonymize(user.id, SYSTEM_USER);
+      await repository.anonymize(user.id, SYSTEM_USER.id);
 
       const [parking] = await testDb.drizzleService.db
         .select()
@@ -202,7 +202,7 @@ describe('DrizzleUserRepository (integration)', () => {
     it('deletes comments, badges, credentials and sessions', async () => {
       const { user } = await seedActiveUser();
 
-      await repository.anonymize(user.id, SYSTEM_USER);
+      await repository.anonymize(user.id, SYSTEM_USER.id);
 
       const { db } = testDb.drizzleService;
       expect(
@@ -231,7 +231,7 @@ describe('DrizzleUserRepository (integration)', () => {
     it('keeps votes and availability reports so other parkings keep their score', async () => {
       const { user } = await seedActiveUser();
 
-      await repository.anonymize(user.id, SYSTEM_USER);
+      await repository.anonymize(user.id, SYSTEM_USER.id);
 
       const { db } = testDb.drizzleService;
       expect(
@@ -248,7 +248,7 @@ describe('DrizzleUserRepository (integration)', () => {
     it('leaves the leaderboard and moves the others up', async () => {
       const { user, other } = await seedActiveUser();
 
-      await repository.anonymize(user.id, SYSTEM_USER);
+      await repository.anonymize(user.id, SYSTEM_USER.id);
 
       const entries = await testDb.drizzleService.db
         .select()

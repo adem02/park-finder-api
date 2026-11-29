@@ -4,7 +4,6 @@ import {
   comments,
   contentReports,
   parkingPhotos,
-  users,
 } from '../../src/infrastructure/orm/drizzle/schema';
 import { ContentReport } from '../../src/domain/entities/ContentReport';
 import type { ContentReportTarget } from '../../src/domain/types/content-report.types';
@@ -158,7 +157,7 @@ describe('DrizzleContentReportRepository (integration)', () => {
     expect(await rows()).toEqual([]);
   });
 
-  it('creates the PlaceGratos account when it files the first system report', async () => {
+  it('files a system report in the name of the PlaceGratos account (created by migration 0007)', async () => {
     const parking = await factory.parking().create();
 
     expect(
@@ -171,10 +170,10 @@ describe('DrizzleContentReportRepository (integration)', () => {
       ),
     ).toBe(true);
 
-    const [system] = await testDb.drizzleService.db
-      .select()
-      .from(users)
-      .where(eq(users.id, 'system-placegratos'));
-    expect(system?.username).toBe('PlaceGratos');
+    const [row] = await rows();
+    expect(row).toMatchObject({
+      reporterId: 'system-placegratos',
+      reason: 'downvoted',
+    });
   });
 });

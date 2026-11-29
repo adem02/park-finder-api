@@ -17,6 +17,7 @@ import type { CredentialsRepository } from '../gateway/Credentials.repository';
 import type { IssuedRefreshToken, AccessToken } from '../types/auth.types';
 import { SessionIssuer } from './SessionIssuer';
 import type { Logger } from '../../common/interfaces/Logger';
+import { UsernamePolicy } from '../../domain/policies/UsernamePolicy';
 
 const USERNAME_SUFFIX_ATTEMPTS = 5;
 
@@ -111,8 +112,11 @@ export class OAuthUseCase {
       .toLowerCase()
       .replace(/[^a-z0-9]/g, '');
 
-    return raw.length >= USERNAME_MIN_LENGTH
-      ? raw.slice(0, USERNAME_MAX_LENGTH)
+    // A Google name like "Place Gratos" would be refused by User.create: random name instead.
+    const candidate = raw.slice(0, USERNAME_MAX_LENGTH);
+    return candidate.length >= USERNAME_MIN_LENGTH &&
+      !UsernamePolicy.isReserved(candidate)
+      ? candidate
       : UuidGenerator.Generate().slice(0, 8);
   }
 

@@ -2,23 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { ContentReportRepository } from '../../../application/gateway';
 import { ContentReport } from '../../../domain/entities/ContentReport';
 import { DrizzleService } from '../drizzle/Drizzle.service';
-import { contentReports, users } from '../drizzle/schema';
-import { SYSTEM_USER } from '../../../domain/constants/user.constants';
+import { contentReports } from '../drizzle/schema';
 
 @Injectable()
 export class DrizzleContentReportRepository implements ContentReportRepository {
   constructor(private readonly drizzleService: DrizzleService) {}
 
   async file(report: ContentReport): Promise<boolean> {
-    if (report.reporterId === SYSTEM_USER.id) {
-      // The PlaceGratos account only exists once parkings were imported (or an account deleted):
-      // create it if needed, as the import script and account deletion do.
-      await this.drizzleService.db
-        .insert(users)
-        .values({ ...SYSTEM_USER, email: null })
-        .onConflictDoNothing({ target: users.id });
-    }
-
+    // A system report needs no special case: the PlaceGratos account exists (migration 0007).
     const { target } = report;
     const inserted = await this.drizzleService.db
       .insert(contentReports)

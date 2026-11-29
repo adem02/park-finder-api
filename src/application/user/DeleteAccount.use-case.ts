@@ -35,6 +35,6 @@ export class DeleteAccountUseCase {
       );
     }
 
-    await this.userRepository.anonymize(user.id, SYSTEM_USER);
+    await this.userRepository.anonymize(user.id, SYSTEM_USER.id);
   }
 }

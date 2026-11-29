@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sql, TransactionRollbackError } from 'drizzle-orm';
 import { DrizzleService } from '../src/infrastructure/orm/drizzle/Drizzle.service';
-import { parkings, users } from '../src/infrastructure/orm/drizzle/schema';
+import { parkings } from '../src/infrastructure/orm/drizzle/schema';
 import {
   DUPLICATE_PARKING_RADIUS_METERS,
   PARKING_NAME_MAX_LENGTH,
@@ -72,11 +72,7 @@ async function main(): Promise<void> {
 
   try {
     await drizzleService.db.transaction(async (tx) => {
-      await tx
-        .insert(users)
-        .values({ ...SYSTEM_USER, email: null })
-        .onConflictDoNothing({ target: users.id });
-
+      // The PlaceGratos account, author of imported parkings, exists since migration 0007.
       for (const parking of data.parkings) {
         const point = sql`ST_SetSRID(ST_MakePoint(${parking.longitude}, ${parking.latitude}), 4326)::geography`;
         const { rows } = await tx.execute<{ taken: boolean }>(sql`

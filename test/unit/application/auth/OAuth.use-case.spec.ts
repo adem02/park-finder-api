@@ -243,6 +243,20 @@ describe('OAuthUseCase', () => {
       expect(createdUser.username.length).toBe(50);
     });
 
+    it('should use an 8-char UUID fallback if the derived username is reserved', async () => {
+      const { useCase, userRepository } = makeUseCase();
+
+      await useCase.execute({
+        ...googleRequest,
+        firstName: 'Place',
+        lastName: 'Gratos',
+      });
+
+      const createdUser: User = userRepository.create.mock.calls[0][0];
+      expect(createdUser.username).not.toMatch(/gratos/i);
+      expect(createdUser.username.length).toBe(8);
+    });
+
     it('should use an 8-char UUID fallback if derived username is too short', async () => {
       const { useCase, userRepository } = makeUseCase();
 

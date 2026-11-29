@@ -1,6 +1,7 @@
 import { User } from '../../../../src/domain/entities/User';
 import { PointsBalanceVO } from '../../../../src/domain/value-objects/PointsBalance.vo';
 import { InvalidUsernameLengthException } from '../../../../src/domain/exceptions/InvalidUsernameLength.exception';
+import { UsernameAlreadyTakenException } from '../../../../src/domain/exceptions/UsernameAlreadyTaken.exception';
 
 const makePointsBalance = () => PointsBalanceVO.create(10);
 
@@ -73,6 +74,15 @@ describe('User', () => {
         InvalidUsernameLengthException,
       );
     });
+
+    it.each(['placegratos', 'PIaceGratos', 'compte-supprime-abc'])(
+      'should refuse the reserved username "%s" as not available',
+      (username) => {
+        expect(() => User.create(makeValidParams({ username }))).toThrow(
+          UsernameAlreadyTakenException,
+        );
+      },
+    );
   });
 
   describe('reconstitute', () => {
@@ -105,6 +115,13 @@ describe('User', () => {
     it('should bypass username length validation', () => {
       const user = User.reconstitute(makeValidParams({ username: 'ab' }));
       expect(user.username).toBe('ab');
+    });
+
+    it('should accept a reserved username (the system account, a deleted account come from the database)', () => {
+      const user = User.reconstitute(
+        makeValidParams({ id: 'system-placegratos', username: 'PlaceGratos' }),
+      );
+      expect(user.username).toBe('PlaceGratos');
     });
   });
 
