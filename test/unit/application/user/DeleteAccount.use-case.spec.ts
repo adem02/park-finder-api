@@ -41,7 +41,7 @@ describe('DeleteAccountUseCase', () => {
 
     expect(userRepository.anonymize).toHaveBeenCalledWith(
       'user-1',
-      SYSTEM_USER,
+      SYSTEM_USER.id,
     );
   });
 
