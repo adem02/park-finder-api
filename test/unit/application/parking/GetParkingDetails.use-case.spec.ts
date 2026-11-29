@@ -70,6 +70,7 @@ const makeParkingRepository = (
   findByUserId: jest.fn(),
   deleteById: jest.fn(),
   hasContributionsFromOthers: jest.fn(),
+  lockForUpdate: jest.fn(),
   ...overrides,
 });
 
@@ -97,6 +98,7 @@ const makeVoteRepository = (
 const makeCommentRepository = (
   overrides: Partial<jest.Mocked<CommentRepository>> = {},
 ): jest.Mocked<CommentRepository> => ({
+  findById: jest.fn(),
   findRecentByParkingId: jest.fn().mockResolvedValue([]),
   findPageByParkingId: jest.fn().mockResolvedValue([]),
   create: jest.fn(),
@@ -251,6 +253,7 @@ describe('GetParkingDetailsUseCase', () => {
       const comments = [makeComment('c1'), makeComment('c2')];
       const { useCase, commentRepository } = makeUseCase({
         comment: {
+          findById: jest.fn(),
           findRecentByParkingId: jest.fn().mockResolvedValue(comments),
         },
       });

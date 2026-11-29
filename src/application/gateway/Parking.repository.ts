@@ -19,6 +19,12 @@ export interface ParkingRepository {
   create(parking: Parking): Promise<void>;
   findByUserId(userId: string): Promise<ParkingWithScore[]>;
   deleteById(id: string): Promise<void>;
+  /**
+   * Inside a transaction: holds the parking row until the transaction ends, so concurrent
+   * transactions that take the same lock run one after the other. Outside a transaction it
+   * protects nothing (the lock is released at once).
+   */
+  lockForUpdate(id: string): Promise<void>;
   /** True if anyone other than `authorId` voted, commented or reported availability on it. */
   hasContributionsFromOthers(
     parkingId: string,

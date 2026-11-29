@@ -3,6 +3,7 @@ import { AddNewParkingUseCase } from '../../application/parking/AddNewParking.us
 import {
   AVAILABILITY_REPOSITORY,
   COMMENT_REPOSITORY,
+  CONTENT_REPORT_REPOSITORY,
   LEADERBOARD_REPOSITORY,
   PARKING_PHOTO_REPOSITORY,
   PARKING_REPOSITORY,
@@ -33,6 +34,11 @@ import { RemoveParkingPhotoUseCase } from '../../application/parking/RemoveParki
 import { DrizzleParkingPhotoRepository } from '../../infrastructure/orm/repositories/DrizzleParkingPhoto.repository';
 import { DrizzleLeaderboardRepository } from '../../infrastructure/orm/repositories/DrizzleLeaderboard.repository';
 
+import { ProblemReportController } from './problem-report.controller';
+import { DrizzleContentReportRepository } from '../../infrastructure/orm/repositories/DrizzleContentReport.repository';
+import { ReportContentUseCase } from '../../application/report/ReportContent.use-case';
+import { FlagDownvotedParkingUseCase } from '../../application/report/FlagDownvotedParking.use-case';
+
 @Module({
   imports: [
     MulterModule.register({
@@ -40,7 +46,7 @@ import { DrizzleLeaderboardRepository } from '../../infrastructure/orm/repositor
     }),
     UserModule,
   ],
-  controllers: [ParkingController],
+  controllers: [ParkingController, ProblemReportController],
   providers: [
     {
       provide: STORAGE_SERVICE,
@@ -82,6 +88,12 @@ import { DrizzleLeaderboardRepository } from '../../infrastructure/orm/repositor
     CancelVoteUseCase,
     CommentParkingUseCase,
     ListParkingCommentsUseCase,
+    {
+      provide: CONTENT_REPORT_REPOSITORY,
+      useClass: DrizzleContentReportRepository,
+    },
+    ReportContentUseCase,
+    FlagDownvotedParkingUseCase,
   ],
 })
 export class ParkingModule {}

@@ -86,6 +86,57 @@ describe('DrizzleParkingRepository (integration)', () => {
     });
   });
 
+  describe('lockForUpdate', () => {
+    /** Opens a transaction that locks the parking and keeps it until `release()` is called. */
+    const holdLock = async (parkingId: string, events: string[]) => {
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let locked!: () => void;
+      const isLocked = new Promise<void>((resolve) => (locked = resolve));
+
+      const transaction = testDb.drizzleService.runInTransaction(async () => {
+        await repository.lockForUpdate(parkingId);
+        events.push('first locked');
+        locked();
+        await released;
+        events.push('first ends');
+      });
+      await isLocked;
+      return { release, transaction };
+    };
+
+    it('makes a second transaction wait until the first one ends', async () => {
+      const parking = await factory.parking().create();
+      const events: string[] = [];
+      const first = await holdLock(parking.id, events);
+
+      const second = testDb.drizzleService.runInTransaction(async () => {
+        await repository.lockForUpdate(parking.id);
+        events.push('second locked');
+      });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const whileFirstHolds = [...events];
+      first.release();
+      await Promise.all([first.transaction, second]);
+
+      expect(whileFirstHolds).toEqual(['first locked']);
+      expect(events).toEqual(['first locked', 'first ends', 'second locked']);
+    });
+
+    it('does not block inserts that only reference the parking (a vote)', async () => {
+      const parking = await factory.parking().create();
+      const first = await holdLock(parking.id, []);
+
+      try {
+        // Takes a KEY SHARE lock on the parking for its foreign key: compatible with NO KEY UPDATE.
+        await factory.vote().forParking(parking.id).create();
+      } finally {
+        first.release();
+        await first.transaction;
+      }
+    });
+  });
+
   describe('hasContributionsFromOthers', () => {
     it('is false when only the author voted, commented or reported', async () => {
       const author = await factory.user().create();

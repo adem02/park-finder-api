@@ -80,4 +80,33 @@ describe('ParkingScoreVO', () => {
       expect(score.isVerified).toBe(true);
     });
   });
+
+  describe('fromVotes', () => {
+    it('should count upvotes and downvotes', () => {
+      const score = ParkingScoreVO.fromVotes([
+        { voteType: 'UPVOTE' },
+        { voteType: 'DOWNVOTE' },
+        { voteType: 'DOWNVOTE' },
+      ]);
+      expect(score.upvotes).toBe(1);
+      expect(score.downvotes).toBe(2);
+    });
+
+    it('should give 0 / 0 without votes', () => {
+      expect(ParkingScoreVO.fromVotes([]).netScore).toBe(0);
+    });
+  });
+
+  describe('entersModeration', () => {
+    it.each([
+      [ParkingScoreVO.create(0, 4), ParkingScoreVO.create(0, 5), true],
+      [ParkingScoreVO.create(1, 5), ParkingScoreVO.create(0, 5), true],
+      [ParkingScoreVO.create(0, 0), ParkingScoreVO.create(0, 5), true],
+      [ParkingScoreVO.create(0, 5), ParkingScoreVO.create(0, 6), false],
+      [ParkingScoreVO.create(0, 6), ParkingScoreVO.create(0, 4), false],
+      [ParkingScoreVO.create(0, 3), ParkingScoreVO.create(0, 4), false],
+    ])('from net %p to net %p: %s', (before, after, expected) => {
+      expect(ParkingScoreVO.entersModeration(before, after)).toBe(expected);
+    });
+  });
 });
