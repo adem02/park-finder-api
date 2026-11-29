@@ -15,6 +15,20 @@ export interface TestDatabase {
  * resetDatabase() in afterEach to start every test from empty tables.
  */
 export function createTestDatabase(): Promise<TestDatabase> {
+  useIntegrationDatabase();
+  const drizzleService = new DrizzleService();
+
+  return Promise.resolve({
+    drizzleService,
+    stop: () => drizzleService.onModuleDestroy(),
+  });
+}
+
+/**
+ * Points DATABASE_URL (read by DrizzleService, like in the app) at the shared integration
+ * database prepared by globalSetup, after checking it is a throwaway test database.
+ */
+export function useIntegrationDatabase(): void {
   const connectionString = process.env[INTEGRATION_DATABASE_URL_ENV];
   if (!connectionString) {
     throw new Error(
@@ -22,13 +36,5 @@ export function createTestDatabase(): Promise<TestDatabase> {
     );
   }
   assertIsTestDatabase(connectionString);
-
-  // DrizzleService reads DATABASE_URL, like in the app.
   process.env.DATABASE_URL = connectionString;
-  const drizzleService = new DrizzleService();
-
-  return Promise.resolve({
-    drizzleService,
-    stop: () => drizzleService.onModuleDestroy(),
-  });
 }
