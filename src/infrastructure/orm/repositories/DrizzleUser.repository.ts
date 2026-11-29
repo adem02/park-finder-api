@@ -12,6 +12,7 @@ import {
   refreshTokens,
   userBadges,
   userCredentials,
+  userRoles,
   users,
   votes,
 } from '../drizzle/schema';
@@ -89,6 +90,8 @@ export class DrizzleUserRepository implements UserRepository {
       await tx.delete(userBadges).where(eq(userBadges.userId, id));
       await tx.delete(refreshTokens).where(eq(refreshTokens.userId, id));
       await tx.delete(userCredentials).where(eq(userCredentials.userId, id));
+      // A deleted account keeps no team role: its last access token must not pass PermissionGuard.
+      await tx.delete(userRoles).where(eq(userRoles.userId, id));
 
       // Leaving the leaderboard shifts the others up: ranks of the affected months are recomputed.
       const leftMonths = await tx

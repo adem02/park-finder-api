@@ -14,3 +14,6 @@ export * from './Vote.repository';
 export * from './Comment.repository';
 export * from './RefreshToken.repository';
 export * from './OpaqueToken.service';
+export * from './UserRole.repository';
+export * from './TransactionRunner';
+export * from './ModerationLog.repository';

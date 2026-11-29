@@ -5,6 +5,7 @@ import { CommentBuilder } from '../builders/comment.builder';
 import { MonthlyLeaderboardBuilder } from '../builders/monthly-leaderboard.builder';
 import { ParkingBuilder } from '../builders/parking.builder';
 import { UserBadgeBuilder } from '../builders/user-badge.builder';
+import { UserRoleBuilder } from '../builders/user-role.builder';
 import { UserCredentialsBuilder } from '../builders/user-credentials.builder';
 import { UserBuilder } from '../builders/user.builder';
 import { VoteBuilder } from '../builders/vote.builder';
@@ -29,6 +30,10 @@ export class TestDataFactory {
 
   user(): UserBuilder {
     return new UserBuilder(this.drizzleService);
+  }
+
+  userRole(): UserRoleBuilder {
+    return new UserRoleBuilder(this.drizzleService);
   }
 
   credentials(): UserCredentialsBuilder {

@@ -1,0 +1,59 @@
+name: Super-admin
+
+# The only way to grant or revoke super-admin (docs/threat-model.md, G1 to G6). Run by hand:
+# Actions → Super-admin → Run workflow. The `super-admin` environment requires Ahmed's approval
+# and only serves its secrets to `main`. Re-runnable: running it twice changes nothing more.
+# Actions logs are public: the input is an account id, never an e-mail, and the script prints
+# the outcome only.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Accorder ou retirer le super-admin
+        type: choice
+        options:
+          - grant
+          - revoke
+        required: true
+      user_id:
+        description: Identifiant du compte (jamais l'e-mail)
+        type: string
+        required: true
+
+# One run at a time, never during a deploy (which applies migrations): the "last super-admin"
+# check cannot race.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  super-admin:
+    name: super-admin
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: super-admin
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+
+      - name: Install
+        run: yarn install --frozen-lockfile
+
+      # Inputs go through environment variables, never `${{ }}` inside the script (no injection).
+      - name: Apply
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL: verify
+          DATABASE_SSL_CA: ${{ secrets.DATABASE_SSL_CA }}
+          ACTION: ${{ inputs.action }}
+          TARGET_USER_ID: ${{ inputs.user_id }}
+          GITHUB_LOGIN: ${{ github.triggering_actor }}
+          RUN_ID: ${{ github.run_id }}
+        run: yarn super-admin "$ACTION" "$TARGET_USER_ID"

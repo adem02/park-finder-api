@@ -10,7 +10,11 @@ import {
   boolean,
   varchar,
   customType,
+  check,
+  jsonb,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { STORED_ROLES } from '../../../domain/constants/role.constants';
 
 export const providerEnum = pgEnum('Provider', ['local', 'google', 'apple']);
 export const voteType = pgEnum('VoteType', ['UPVOTE', 'DOWNVOTE']);
@@ -19,6 +23,7 @@ export const refreshTokenRevocation = pgEnum('RefreshTokenRevocation', [
   'logout',
   'reuse',
 ]);
+export const roleEnum = pgEnum('Role', STORED_ROLES);
 export const geoPoint = customType<{ data: string }>({
   dataType() {
     return 'geography(Point, 4326)';
@@ -274,5 +279,57 @@ export const refreshTokens = pgTable(
   (table) => [
     index('refresh_tokens_userId_idx').on(table.userId),
     index('refresh_tokens_familyId_idx').on(table.familyId),
+  ],
+);
+
+/**
+ * One team role at most per user; no row means a plain user. `grantedBy` is a user id, or
+ * `github:<login>` for the super-admin workflow: only that workflow may create a super-admin.
+ */
+export const userRoles = pgTable(
+  'user_roles',
+  {
+    userId: text('userId')
+      .notNull()
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    role: roleEnum('role').notNull(),
+    grantedBy: text('grantedBy').notNull(),
+    grantedAt: timestamp('grantedAt', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      'user_roles_super_admin_granted_by_github',
+      sql`${table.role} <> 'super_admin' OR ${table.grantedBy} LIKE 'github:%'`,
+    ),
+  ],
+);
+
+/**
+ * Audit log, append-only: a trigger refuses UPDATE and DELETE (except DELETE during the yearly
+ * purge, see migration 0004). `actor` is a user id or `github:<login>`, so no foreign key; ids and
+ * reasons only, never a copy of the moderated content.
+ */
+export const moderationLog = pgTable(
+  'moderation_log',
+  {
+    id: text('id').notNull().primaryKey(),
+    actor: text('actor').notNull(),
+    actorRole: text('actorRole').notNull(),
+    action: text('action').notNull(),
+    targetType: text('targetType').notNull(),
+    targetId: text('targetId').notNull(),
+    reason: text('reason'),
+    metadata: jsonb('metadata'),
+    createdAt: timestamp('createdAt', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('moderation_log_createdAt_idx').on(table.createdAt.desc()),
+    index('moderation_log_actor_idx').on(table.actor),
+    index('moderation_log_target_idx').on(table.targetType, table.targetId),
   ],
 );

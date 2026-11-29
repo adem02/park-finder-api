@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type { NodePgQueryResultHKT } from 'drizzle-orm/node-postgres';
+import type { PgDatabase } from 'drizzle-orm/pg-core';
 import { DrizzleService } from '../../../../src/infrastructure/orm/drizzle/Drizzle.service';
 
 // PostGIS installs its own reference tables in the `public` schema
@@ -19,7 +20,7 @@ const POSTGIS_SYSTEM_TABLES = ['spatial_ref_sys'];
  * transaction could not contain without rewiring them.
  */
 export async function truncateApplicationTables(
-  db: NodePgDatabase<Record<string, unknown>>,
+  db: PgDatabase<NodePgQueryResultHKT, Record<string, unknown>>,
 ): Promise<void> {
   const { rows } = await db.execute<{ tablename: string }>(
     sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public'`,
