@@ -107,4 +107,26 @@ describe('User', () => {
       expect(user.username).toBe('ab');
     });
   });
+
+  describe('account state', () => {
+    it('should see an ordinary account as neither deleted nor system', () => {
+      const user = User.create(makeValidParams());
+      expect(user.isDeleted()).toBe(false);
+      expect(user.isSystem()).toBe(false);
+    });
+
+    it('should recognise a deleted (anonymized) account by its username', () => {
+      const user = User.reconstitute(
+        makeValidParams({ username: 'compte-supprime-0123456789ab' }),
+      );
+      expect(user.isDeleted()).toBe(true);
+    });
+
+    it('should recognise the PlaceGratos system account', () => {
+      const user = User.reconstitute(
+        makeValidParams({ id: 'system-placegratos', username: 'PlaceGratos' }),
+      );
+      expect(user.isSystem()).toBe(true);
+    });
+  });
 });

@@ -1,6 +1,8 @@
 import { PointsBalanceVO } from '../value-objects/PointsBalance.vo';
 import { InvalidUsernameLengthException } from '../exceptions/InvalidUsernameLength.exception';
 import {
+  DELETED_USERNAME_PREFIX,
+  SYSTEM_USER,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
 } from '../constants/user.constants';
@@ -57,5 +59,15 @@ export class User {
       params.email,
       params.photoUrl,
     );
+  }
+
+  /** A deleted (anonymized) account: its row stays, but nobody is behind it any more. */
+  isDeleted(): boolean {
+    return this.username.startsWith(DELETED_USERNAME_PREFIX);
+  }
+
+  /** The PlaceGratos system account: author of imported parkings, nobody can sign in to it. */
+  isSystem(): boolean {
+    return this.id === SYSTEM_USER.id;
   }
 }
