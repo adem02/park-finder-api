@@ -13,6 +13,9 @@ import type { LeaderboardRepository } from '../../../../src/application/gateway/
 import type { ParkingRepository } from '../../../../src/application/gateway/Parking.repository';
 import type { UserStats } from '../../../../src/domain/types/user.types';
 import type { ParkingWithScore } from '../../../../src/domain/types/parking.types';
+import { ResolveActorUseCase } from '../../../../src/application/auth/ResolveActor.use-case';
+import { ActorVO } from '../../../../src/domain/value-objects/Actor.vo';
+import { RoleVO } from '../../../../src/domain/value-objects/Role.vo';
 
 const makeUser = () =>
   User.create({
@@ -104,6 +107,7 @@ const makeUseCase = (
     badge?: Partial<jest.Mocked<BadgeRepository>>;
     leaderboard?: Partial<jest.Mocked<LeaderboardRepository>>;
     parking?: Partial<jest.Mocked<ParkingRepository>>;
+    role?: string | null;
   } = {},
 ) => {
   const userRepository = makeUserRepository(overrides.user);
@@ -112,12 +116,20 @@ const makeUseCase = (
     overrides.leaderboard,
   );
   const parkingRepository = makeParkingRepository(overrides.parking);
+  const resolveActor = {
+    execute: jest
+      .fn()
+      .mockResolvedValue(
+        ActorVO.create('user-1', RoleVO.create(overrides.role ?? null)),
+      ),
+  } as unknown as ResolveActorUseCase;
 
   const useCase = new GetUserProfileUseCase(
     userRepository,
     badgeRepository,
     leaderboardRepository,
     parkingRepository,
+    resolveActor,
   );
 
   return {
@@ -131,6 +143,24 @@ const makeUseCase = (
 
 describe('GetUserProfileUseCase', () => {
   describe('execute', () => {
+    it('should return a plain user as the actor when they have no team role', async () => {
+      const { useCase } = makeUseCase();
+
+      const result = await useCase.execute({ userId: 'user-1' });
+
+      expect(result.actor.role.name).toBe('user');
+      expect(result.actor.permissions()).toEqual([]);
+    });
+
+    it('should return the team role and its permissions', async () => {
+      const { useCase } = makeUseCase({ role: 'moderator' });
+
+      const result = await useCase.execute({ userId: 'user-1' });
+
+      expect(result.actor.role.name).toBe('moderator');
+      expect(result.actor.can('comment.hide')).toBe(true);
+    });
+
     it('should throw ResourceNotFoundException when user does not exist', async () => {
       const { useCase } = makeUseCase({
         user: { findById: jest.fn().mockResolvedValue(null) },

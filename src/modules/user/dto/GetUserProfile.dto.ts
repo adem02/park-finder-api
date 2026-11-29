@@ -1,5 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { GetUserProfileResponse } from '../../../application/user/GetUserProfile.use-case';
+import {
+  PERMISSIONS,
+  ROLE_RANK,
+} from '../../../domain/constants/role.constants';
+import type { Permission, RoleName } from '../../../domain/types/role.types';
 
 class ProfileUserDto {
   @ApiProperty({ example: 'a1b2c3' })
@@ -53,6 +58,22 @@ export class GetUserProfileOutputDTO {
   @ApiProperty({ type: ProfileUserDto })
   readonly user: ProfileUserDto;
 
+  @ApiProperty({
+    enum: Object.keys(ROLE_RANK),
+    example: 'user',
+    description: "Team role; 'user' when the person has none.",
+  })
+  readonly role: RoleName;
+
+  @ApiProperty({
+    enum: PERMISSIONS,
+    isArray: true,
+    example: [],
+    description:
+      'What the interface may show. The API checks every request again.',
+  })
+  readonly permissions: Permission[];
+
   @ApiProperty({ type: ProfileStatsDto })
   readonly stats: ProfileStatsDto;
 
@@ -66,7 +87,7 @@ export class GetUserProfileOutputDTO {
   readonly recentParkings: ProfileRecentParkingDto[];
 
   constructor(response: GetUserProfileResponse) {
-    const { user, stats, badges, rank, recentParkings } = response;
+    const { user, actor, stats, badges, rank, recentParkings } = response;
 
     this.user = {
       id: user.id,
@@ -74,6 +95,9 @@ export class GetUserProfileOutputDTO {
       email: user.email,
       photoUrl: user.photoUrl,
     };
+
+    this.role = actor.role.name;
+    this.permissions = [...actor.permissions()];
 
     this.stats = {
       parkingsAdded: stats.parkingsAdded,
