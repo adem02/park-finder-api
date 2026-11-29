@@ -17,3 +17,4 @@ export * from './OpaqueToken.service';
 export * from './UserRole.repository';
 export * from './TransactionRunner';
 export * from './ModerationLog.repository';
+export * from './ContentReport.repository';

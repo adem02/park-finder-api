@@ -1,5 +1,7 @@
 import { PointsBalanceVO } from '../value-objects/PointsBalance.vo';
 import { InvalidUsernameLengthException } from '../exceptions/InvalidUsernameLength.exception';
+import { UsernameAlreadyTakenException } from '../exceptions/UsernameAlreadyTaken.exception';
+import { UsernamePolicy } from '../policies/UsernamePolicy';
 import {
   DELETED_USERNAME_PREFIX,
   SYSTEM_USER,
@@ -36,6 +38,11 @@ export class User {
       throw new InvalidUsernameLengthException(
         'Username must be between 3 and 50 characters.',
       );
+    }
+
+    // Same answer as a taken username: "not available", without telling which names are reserved.
+    if (UsernamePolicy.isReserved(params.username)) {
+      throw new UsernameAlreadyTakenException('Username not available');
     }
 
     return new User(

@@ -12,9 +12,16 @@ import {
   customType,
   check,
   jsonb,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { STORED_ROLES } from '../../../domain/constants/role.constants';
+import {
+  CONTENT_ITEM_REPORT_REASONS,
+  CONTENT_REPORT_STATUSES,
+  PARKING_REPORT_REASONS,
+  SYSTEM_REPORT_REASON,
+} from '../../../domain/constants/content-report.constants';
 
 export const providerEnum = pgEnum('Provider', ['local', 'google', 'apple']);
 export const voteType = pgEnum('VoteType', ['UPVOTE', 'DOWNVOTE']);
@@ -24,6 +31,17 @@ export const refreshTokenRevocation = pgEnum('RefreshTokenRevocation', [
   'reuse',
 ]);
 export const roleEnum = pgEnum('Role', STORED_ROLES);
+export const contentReportReasonEnum = pgEnum('ContentReportReason', [
+  ...new Set([
+    ...PARKING_REPORT_REASONS,
+    ...CONTENT_ITEM_REPORT_REASONS,
+    SYSTEM_REPORT_REASON,
+  ]),
+] as [string, ...string[]]);
+export const contentReportStatusEnum = pgEnum(
+  'ContentReportStatus',
+  CONTENT_REPORT_STATUSES,
+);
 export const geoPoint = customType<{ data: string }>({
   dataType() {
     return 'geography(Point, 4326)';
@@ -331,5 +349,62 @@ export const moderationLog = pgTable(
     index('moderation_log_createdAt_idx').on(table.createdAt.desc()),
     index('moderation_log_actor_idx').on(table.actor),
     index('moderation_log_target_idx').on(table.targetType, table.targetId),
+  ],
+);
+
+/**
+ * « Signaler un problème » on a parking, a comment or a photo. `parkingId` is always set (context);
+ * `commentId` or `photoId` narrows the target, never both. One pending report per reporter and
+ * target (partial unique index): once handled, the same person may report it again.
+ */
+export const contentReports = pgTable(
+  'content_reports',
+  {
+    id: text('id').notNull().primaryKey(),
+    reporterId: text('reporterId')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    parkingId: text('parkingId')
+      .notNull()
+      .references(() => parkings.id, {
+        onDelete: 'cascade',
+        onUpdate: 'cascade',
+      }),
+    commentId: text('commentId').references(() => comments.id, {
+      onDelete: 'cascade',
+      onUpdate: 'cascade',
+    }),
+    photoId: text('photoId').references(() => parkingPhotos.id, {
+      onDelete: 'cascade',
+      onUpdate: 'cascade',
+    }),
+    reason: contentReportReasonEnum('reason').notNull(),
+    details: varchar('details', { length: 300 }),
+    status: contentReportStatusEnum('status').notNull().default('pending'),
+    handledById: text('handledById').references(() => users.id, {
+      onDelete: 'set null',
+      onUpdate: 'cascade',
+    }),
+    handledAt: timestamp('handledAt', { withTimezone: true }),
+    createdAt: timestamp('createdAt', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      'content_reports_one_target',
+      sql`num_nonnulls(${table.commentId}, ${table.photoId}) <= 1`,
+    ),
+    uniqueIndex('content_reports_one_pending_per_reporter_idx')
+      .on(
+        table.reporterId,
+        table.parkingId,
+        sql`coalesce(${table.commentId}, '')`,
+        sql`coalesce(${table.photoId}, '')`,
+      )
+      .where(sql`${table.status} = 'pending'`),
+    index('content_reports_pending_idx')
+      .on(table.createdAt)
+      .where(sql`${table.status} = 'pending'`),
   ],
 );

@@ -84,6 +84,21 @@ async function main(): Promise<void> {
           'TRUNCATE TABLE "comments", "votes", "availability_reports", "monthly_leaderboard", "user_badges", "refresh_tokens", "parkings", "user_credentials", "users" RESTART IDENTITY CASCADE',
         ),
       );
+      // TRUNCATE "users" also removed the PlaceGratos system account: replay its migration.
+      await db.execute(
+        sql.raw(
+          readFileSync(
+            join(
+              __dirname,
+              '..',
+              'drizzle',
+              'migrations',
+              '0007_seed_system_account.sql',
+            ),
+            'utf8',
+          ),
+        ),
+      );
     }
 
     const now = new Date();

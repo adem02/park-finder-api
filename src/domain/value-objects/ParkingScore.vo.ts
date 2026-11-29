@@ -19,6 +19,19 @@ export class ParkingScoreVO {
     return new ParkingScoreVO(upvotes, downvotes);
   }
 
+  static fromVotes(votes: ReadonlyArray<{ voteType: string }>): ParkingScoreVO {
+    const upvotes = votes.filter((vote) => vote.voteType === 'UPVOTE').length;
+    return ParkingScoreVO.create(upvotes, votes.length - upvotes);
+  }
+
+  /** True when going from `before` to `after` crosses into moderation (net score -5 or less). */
+  static entersModeration(
+    before: ParkingScoreVO,
+    after: ParkingScoreVO,
+  ): boolean {
+    return !before.needsModeration && after.needsModeration;
+  }
+
   get netScore(): number {
     return this.upvotes - this.downvotes;
   }

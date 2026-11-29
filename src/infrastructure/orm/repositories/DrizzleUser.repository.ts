@@ -72,18 +72,11 @@ export class DrizzleUserRepository implements UserRepository {
     await this.drizzleService.db.delete(users).where(eq(users.id, id));
   }
 
-  async anonymize(
-    id: string,
-    parkingsHeir: { id: string; username: string },
-  ): Promise<void> {
+  async anonymize(id: string, parkingsHeirId: string): Promise<void> {
     await this.drizzleService.db.transaction(async (tx) => {
       await tx
-        .insert(users)
-        .values({ ...parkingsHeir, email: null })
-        .onConflictDoNothing({ target: users.id });
-      await tx
         .update(parkings)
-        .set({ addedById: parkingsHeir.id })
+        .set({ addedById: parkingsHeirId })
         .where(eq(parkings.addedById, id));
 
       await tx.delete(comments).where(eq(comments.authorId, id));

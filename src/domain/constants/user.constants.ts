@@ -12,3 +12,12 @@ export const SYSTEM_USER = {
 
 /** Pseudo d'un compte supprimé : ce préfixe suivi du début de son id (unique, sans rien d'identifiant). */
 export const DELETED_USERNAME_PREFIX = 'compte-supprime-';
+
+/**
+ * Pseudos réservés, comparés après normalisation (UsernamePolicy) : personne ne se fait passer pour
+ * le compte système ni pour un compte supprimé.
+ */
+export const RESERVED_USERNAMES = {
+  containing: [SYSTEM_USER.username],
+  startingWith: [DELETED_USERNAME_PREFIX],
+} as const;

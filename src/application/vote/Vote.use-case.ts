@@ -9,6 +9,7 @@ import type {
   UserRepository,
   VoteRepository,
 } from '../gateway';
+import { FlagDownvotedParkingUseCase } from '../report/FlagDownvotedParking.use-case';
 import { VoteType } from '../../domain/types/vote.types';
 import { ResourceNotFoundException } from '../../domain/exceptions/ResourceNotFound.exception';
 import { Vote } from '../../domain/entities/Vote';
@@ -29,6 +30,7 @@ export class VoteUseCase {
     @Inject(USER_REPOSITORY) private readonly userRepository: UserRepository,
     @Inject(PARKING_REPOSITORY) private readonly parkingRepo: ParkingRepository,
     private readonly awardPointsUseCase: AwardPointsUseCase,
+    private readonly flagDownvoted: FlagDownvotedParkingUseCase,
   ) {}
 
   async execute(request: VoteRequest) {
@@ -53,30 +55,31 @@ export class VoteUseCase {
       parkingId,
       userId,
     );
+    if (vote && type === vote.voteType) {
+      throw new AlreadyVotedException();
+    }
+
+    await this.flagDownvoted.applyVoteChange(parkingId, async () => {
+      if (vote) {
+        await this.voteRepository.update(vote.change(type));
+      } else {
+        await this.voteRepository.create(
+          Vote.create({
+            id: UuidGenerator.Generate(),
+            parking,
+            votedBy: user,
+            voteType: type,
+            createdAt: new Date(),
+          }),
+        );
+      }
+    });
 
     if (!vote) {
-      const newVote = Vote.create({
-        id: UuidGenerator.Generate(),
-        parking,
-        votedBy: user,
-        voteType: type,
-        createdAt: new Date(),
-      });
-      await this.voteRepository.create(newVote);
-
       await this.awardPointsUseCase.execute({
         userId,
         action: 'VOTE_CAST',
       });
-
-      return;
     }
-
-    if (type === vote.voteType) {
-      throw new AlreadyVotedException();
-    }
-
-    const updatedVote = vote.change(type);
-    await this.voteRepository.update(updatedVote);
   }
 }

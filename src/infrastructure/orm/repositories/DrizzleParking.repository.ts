@@ -257,6 +257,16 @@ export class DrizzleParkingRepository implements ParkingRepository {
     });
   }
 
+  async lockForUpdate(id: string): Promise<void> {
+    // NO KEY UPDATE: waits for another vote change on this parking, but does not block inserts
+    // that only reference it (votes, comments, photos take a KEY SHARE lock for their foreign key).
+    await this.drizzleService.db
+      .select({ id: parkings.id })
+      .from(parkings)
+      .where(eq(parkings.id, id))
+      .for('no key update');
+  }
+
   async deleteById(id: string): Promise<void> {
     await this.drizzleService.db.delete(parkings).where(eq(parkings.id, id));
   }
