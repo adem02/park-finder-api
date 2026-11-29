@@ -110,12 +110,16 @@ export class GetUserProfileOutputDTO {
       pointsToNextLevel: user.pointsBalance.pointsToNextLevel,
     };
 
-    this.badges = badges.map((badge) => ({
-      id: badge.id,
-      name: badge.name,
-      description: badge.description,
-      iconUrl: badge.iconUrl,
-    }));
+    const roleBadge = actor.role.badge();
+    this.badges = [
+      ...badges.map((badge) => ({
+        id: badge.id,
+        name: badge.name,
+        description: badge.description,
+        iconUrl: badge.iconUrl,
+      })),
+      ...(roleBadge ? [{ ...roleBadge, iconUrl: '' }] : []),
+    ];
 
     this.rank = rank
       ? {
