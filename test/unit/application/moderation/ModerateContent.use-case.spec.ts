@@ -1,4 +1,4 @@
-import { HideContentUseCase } from '../../../../src/application/moderation/HideContent.use-case';
+import { ModerateContentUseCase } from '../../../../src/application/moderation/ModerateContent.use-case';
 import type {
   ContentReportRepository,
   ModeratedContent,
@@ -47,8 +47,8 @@ const setup = (
       .mockResolvedValue(
         options.content === undefined ? contentBy() : options.content,
       ),
-    hide: jest.fn().mockResolvedValue(options.hides ?? true),
-    restore: jest.fn(),
+    applyDecision: jest.fn().mockResolvedValue(options.hides ?? true),
+    undoDecision: jest.fn(),
   } as jest.Mocked<ModeratedContentRepository>;
   const roles = {
     findRoleOf: jest
@@ -63,7 +63,13 @@ const setup = (
     run: jest.fn((work: () => Promise<unknown>) => work()) as never,
   };
   return {
-    useCase: new HideContentUseCase(contents, roles, reports, log, transaction),
+    useCase: new ModerateContentUseCase(
+      contents,
+      roles,
+      reports,
+      log,
+      transaction,
+    ),
     contents,
     reports,
     log,
@@ -71,7 +77,7 @@ const setup = (
   };
 };
 
-describe('HideContentUseCase', () => {
+describe('ModerateContentUseCase', () => {
   it('should hide, close the pending reports and log, in one transaction', async () => {
     const { useCase, contents, reports, log, transaction } = setup();
 
@@ -83,7 +89,7 @@ describe('HideContentUseCase', () => {
     });
 
     expect(transaction.run).toHaveBeenCalledTimes(1);
-    const [, decision] = contents.hide.mock.calls[0];
+    const [, decision] = contents.applyDecision.mock.calls[0];
     expect(decision).toMatchObject({
       decidedBy: 'modo-1',
       decidedByRole: 'moderator',
@@ -103,6 +109,50 @@ describe('HideContentUseCase', () => {
     );
   });
 
+  it('should mark a parking "à vérifier" with a parking reason, and log it as flagged', async () => {
+    const parking: ModeratedContent = {
+      target: { kind: 'parking', parkingId: 'p1' },
+      authorId: 'author-1',
+      decision: null,
+    };
+    const { useCase, contents, reports, log } = setup({ content: parking });
+
+    await useCase.execute({
+      actor: moderator,
+      target: { kind: 'parking', parkingId: 'p1' },
+      reason: 'paying',
+      note: 'Panneau payant',
+    });
+
+    expect(contents.applyDecision.mock.calls[0][1].reason).toBe('paying');
+    expect(reports.closePending).toHaveBeenCalledWith(
+      { kind: 'parking', parkingId: 'p1' },
+      'modo-1',
+      expect.any(Date),
+    );
+    expect(log.append).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'parking.flagged', targetId: 'p1' }),
+    );
+  });
+
+  it('should refuse a comment reason on a parking', async () => {
+    const { useCase } = setup({
+      content: {
+        target: { kind: 'parking', parkingId: 'p1' },
+        authorId: 'author-1',
+        decision: null,
+      },
+    });
+
+    await expect(
+      useCase.execute({
+        actor: moderator,
+        target: { kind: 'parking', parkingId: 'p1' },
+        reason: 'spam',
+      }),
+    ).rejects.toThrow(InvalidModerationDecisionException);
+  });
+
   it('should answer not found for a missing content', async () => {
     const { useCase } = setup({ content: null });
 
@@ -119,7 +169,7 @@ describe('HideContentUseCase', () => {
       await expect(
         useCase.execute({ actor: moderator, target: COMMENT, reason: 'spam' }),
       ).rejects.toThrow(InsufficientRankException);
-      expect(contents.hide).not.toHaveBeenCalled();
+      expect(contents.applyDecision).not.toHaveBeenCalled();
       expect(log.append).not.toHaveBeenCalled();
     },
   );

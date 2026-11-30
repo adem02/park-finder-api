@@ -16,7 +16,7 @@ import { DecisionAuthor, ModerationTarget } from '../types/moderation.types';
 import type { RoleName } from '../types/role.types';
 import type {
   ContentViewer,
-  ModeratableKind,
+  HideableKind,
 } from '../types/content-moderation.types';
 import { MuteDuration } from '../types/sanction.types';
 import { ActorVO } from '../value-objects/Actor.vo';
@@ -53,7 +53,7 @@ export class ModerationPolicy {
    * Who reads comments or photos: hidden ones show to their author (the repository compares the
    * id) and to whoever may hide that kind of content (the team). Anonymous: visible only.
    */
-  static viewerOf(actor: ActorVO | null, kind: ModeratableKind): ContentViewer {
+  static viewerOf(actor: ActorVO | null, kind: HideableKind): ContentViewer {
     if (!actor) return { userId: null, seesHidden: false };
     return {
       userId: actor.userId,

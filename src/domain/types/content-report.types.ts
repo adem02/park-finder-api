@@ -11,6 +11,9 @@ export type ParkingReportReason = (typeof PARKING_REPORT_REASONS)[number];
 export type ContentItemReportReason =
   (typeof CONTENT_ITEM_REPORT_REASONS)[number];
 
+/** A reason a moderation decision may give: any report reason but the system's own. */
+export type ModerationReason = ParkingReportReason | ContentItemReportReason;
+
 export type ContentReportReason =
   | ParkingReportReason
   | ContentItemReportReason

@@ -15,6 +15,19 @@ import { RoleName } from '../types/role.types';
 import { ActorVO } from '../value-objects/Actor.vo';
 import { WorkflowOperatorVO } from '../value-objects/WorkflowOperator.vo';
 
+/** What applying or undoing a decision is called in the log, per kind of content. */
+const APPLIED_ACTION = {
+  comment: 'comment.hidden',
+  photo: 'photo.hidden',
+  parking: 'parking.flagged',
+} as const satisfies Record<ContentReportTarget['kind'], ModerationAction>;
+
+const UNDONE_ACTION = {
+  comment: 'comment.restored',
+  photo: 'photo.restored',
+  parking: 'parking.unflagged',
+} as const satisfies Record<ContentReportTarget['kind'], ModerationAction>;
+
 interface WorkflowActionOnUser {
   id: string;
   operator: WorkflowOperatorVO;
@@ -84,10 +97,11 @@ export class ModerationEntry {
   }
 
   /**
-   * A comment or a photo hidden. Keeps the reason code and the note, how many pending reports the
-   * decision closed, never a copy of the content.
+   * A moderation decision applied: a comment or a photo hidden, a parking marked "à vérifier".
+   * Keeps the reason code and the note, how many pending reports it closed, never a copy of the
+   * content.
    */
-  static contentHidden({
+  static contentModerated({
     id,
     actor,
     target,
@@ -96,7 +110,7 @@ export class ModerationEntry {
   }: {
     id: string;
     actor: ActorVO;
-    target: Extract<ContentReportTarget, { kind: 'comment' | 'photo' }>;
+    target: ContentReportTarget;
     decision: ModerationDecisionVO;
     closedReports: number;
   }): ModerationEntry {
@@ -104,7 +118,7 @@ export class ModerationEntry {
       id,
       actor.userId,
       actor.role.name,
-      target.kind === 'comment' ? 'comment.hidden' : 'photo.hidden',
+      APPLIED_ACTION[target.kind],
       target.kind,
       ModerationEntry.targetIdOf(target),
       decision.note,
@@ -117,8 +131,8 @@ export class ModerationEntry {
     );
   }
 
-  /** A hidden comment or photo shown again; keeps who had hidden it. */
-  static contentRestored({
+  /** A moderation decision undone (shown again, no longer "à vérifier"); keeps who had taken it. */
+  static moderationUndone({
     id,
     actor,
     target,
@@ -128,7 +142,7 @@ export class ModerationEntry {
   }: {
     id: string;
     actor: ActorVO;
-    target: Extract<ContentReportTarget, { kind: 'comment' | 'photo' }>;
+    target: ContentReportTarget;
     undone: ModerationDecisionVO;
     reason?: string;
     at: Date;
@@ -137,12 +151,12 @@ export class ModerationEntry {
       id,
       actor.userId,
       actor.role.name,
-      target.kind === 'comment' ? 'comment.restored' : 'photo.restored',
+      UNDONE_ACTION[target.kind],
       target.kind,
       ModerationEntry.targetIdOf(target),
       ModerationEntry.normalizeReason(reason),
       at,
-      { parkingId: target.parkingId, hiddenBy: undone.decidedBy },
+      { parkingId: target.parkingId, decidedBy: undone.decidedBy },
     );
   }
 

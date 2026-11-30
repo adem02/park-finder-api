@@ -3,6 +3,7 @@ import { DrizzleModeratedContentRepository } from '../../src/infrastructure/orm/
 import { DrizzleCommentRepository } from '../../src/infrastructure/orm/repositories/DrizzleComment.repository';
 import { DrizzleParkingPhotoRepository } from '../../src/infrastructure/orm/repositories/DrizzleParkingPhoto.repository';
 import { DrizzleContentReportRepository } from '../../src/infrastructure/orm/repositories/DrizzleContentReport.repository';
+import { DrizzleParkingRepository } from '../../src/infrastructure/orm/repositories/DrizzleParking.repository';
 import {
   comments,
   contentReports,
@@ -88,8 +89,12 @@ describe('Moderated content: hide, restore, and what readers see (integration)',
       const comment = await factory.comment().create();
       const target = { kind: 'comment', commentId: comment.id } as const;
 
-      expect(await contents.hide(target, decisionBy(moderator.id))).toBe(true);
-      expect(await contents.hide(target, decisionBy(moderator.id))).toBe(false);
+      expect(
+        await contents.applyDecision(target, decisionBy(moderator.id)),
+      ).toBe(true);
+      expect(
+        await contents.applyDecision(target, decisionBy(moderator.id)),
+      ).toBe(false);
 
       const found = await contents.find(target);
       expect(found?.authorId).toBe(comment.authorId);
@@ -100,8 +105,8 @@ describe('Moderated content: hide, restore, and what readers see (integration)',
         note: 'Publicité',
       });
 
-      expect(await contents.restore(target, 3)).toBe('restored');
-      expect(await contents.restore(target, 3)).toBe('not_hidden');
+      expect(await contents.undoDecision(target, 3)).toBe('undone');
+      expect(await contents.undoDecision(target, 3)).toBe('not_moderated');
       expect((await contents.find(target))?.decision).toBeNull();
     });
 
@@ -111,8 +116,8 @@ describe('Moderated content: hide, restore, and what readers see (integration)',
       const target = { kind: 'comment', commentId: comment.id } as const;
 
       const results = await Promise.all([
-        contents.hide(target, decisionBy(moderator.id)),
-        contents.hide(target, decisionBy(moderator.id)),
+        contents.applyDecision(target, decisionBy(moderator.id)),
+        contents.applyDecision(target, decisionBy(moderator.id)),
       ]);
 
       expect(results.sort()).toEqual([false, true]);
@@ -144,7 +149,7 @@ describe('Moderated content: hide, restore, and what readers see (integration)',
         .forParking(parking.id)
         .withContent('visible')
         .create();
-      await contents.hide(
+      await contents.applyDecision(
         { kind: 'comment', commentId: hidden.id },
         decisionBy(moderator.id),
       );
@@ -186,10 +191,12 @@ describe('Moderated content: hide, restore, and what readers see (integration)',
       const parking = await parkingWithPhotos(author.id, ['a.jpg', 'b.jpg']);
       const target = { kind: 'photo', photoId: 'photo-1' } as const;
 
-      expect(await contents.hide(target, decisionBy(moderator.id))).toBe(true);
+      expect(
+        await contents.applyDecision(target, decisionBy(moderator.id)),
+      ).toBe(true);
       expect(await displayList(parking.id)).toEqual(['b.jpg']);
 
-      expect(await contents.restore(target, 3)).toBe('restored');
+      expect(await contents.undoDecision(target, 3)).toBe('undone');
       expect(await displayList(parking.id)).toEqual(['b.jpg', 'a.jpg']);
     });
 
@@ -198,7 +205,7 @@ describe('Moderated content: hide, restore, and what readers see (integration)',
       const author = await factory.user().create();
       const parking = await parkingWithPhotos(author.id, ['a.jpg', 'b.jpg']);
       const target = { kind: 'photo', photoId: 'photo-1' } as const;
-      await contents.hide(target, decisionBy(moderator.id));
+      await contents.applyDecision(target, decisionBy(moderator.id));
       // Meanwhile, two new photos fill the parking up to 3.
       for (const url of ['c.jpg', 'd.jpg']) {
         await testDb.drizzleService.db.insert(parkingPhotos).values({
@@ -213,7 +220,7 @@ describe('Moderated content: hide, restore, and what readers see (integration)',
         .set({ photos: ['b.jpg', 'c.jpg', 'd.jpg'] })
         .where(eq(parkings.id, parking.id));
 
-      expect(await contents.restore(target, 3)).toBe('no_room');
+      expect(await contents.undoDecision(target, 3)).toBe('no_room');
       expect((await contents.find(target))?.decision).not.toBeNull();
       expect(await displayList(parking.id)).toEqual([
         'b.jpg',
@@ -226,7 +233,7 @@ describe('Moderated content: hide, restore, and what readers see (integration)',
       const moderator = await factory.user().create();
       const author = await factory.user().create();
       const parking = await parkingWithPhotos(author.id, ['a.jpg', 'b.jpg']);
-      await contents.hide(
+      await contents.applyDecision(
         { kind: 'photo', photoId: 'photo-1' },
         decisionBy(moderator.id),
       );
@@ -244,6 +251,56 @@ describe('Moderated content: hide, restore, and what readers see (integration)',
       expect(await urlsFor(TEAM)).toEqual(['b.jpg', 'a.jpg']);
       const hidden = await photosRepo.findById('photo-1');
       expect(hidden?.moderation?.reason).toBe('spam');
+    });
+  });
+
+  describe('parkings ("à vérifier")', () => {
+    const flagBy = (moderatorId: string) =>
+      ModerationDecisionVO.forKind('parking', {
+        actor: ActorVO.create(moderatorId, RoleVO.create('moderator')),
+        reason: 'paying',
+        note: 'Panneau payant',
+        at: new Date(),
+      });
+
+    it('marks a parking once, keeps it readable with its decision, then unmarks it', async () => {
+      const moderator = await factory.user().create();
+      const parking = await factory.parking().create();
+      const target = { kind: 'parking', parkingId: parking.id } as const;
+      const parkingRepo = new DrizzleParkingRepository(testDb.drizzleService);
+
+      expect(await contents.applyDecision(target, flagBy(moderator.id))).toBe(
+        true,
+      );
+      expect(await contents.applyDecision(target, flagBy(moderator.id))).toBe(
+        false,
+      );
+
+      const read = await parkingRepo.findById(parking.id);
+      expect(read?.isToVerify()).toBe(true);
+      expect(read?.verification).toMatchObject({
+        reason: 'paying',
+        note: 'Panneau payant',
+      });
+      expect((await contents.find(target))?.authorId).toBe(parking.addedById);
+
+      expect(await contents.undoDecision(target, 3)).toBe('undone');
+      expect(await contents.undoDecision(target, 3)).toBe('not_moderated');
+      expect((await parkingRepo.findById(parking.id))?.isToVerify()).toBe(
+        false,
+      );
+    });
+
+    it('refuses in the database a parking "hidden", or "à vérifier" without its decision (CHECK)', async () => {
+      const parking = await factory.parking().create();
+      const setStatus = (status: 'hidden' | 'to_verify') =>
+        testDb.drizzleService.db
+          .update(parkings)
+          .set({ status })
+          .where(eq(parkings.id, parking.id));
+
+      await expect(setStatus('hidden')).rejects.toThrow();
+      await expect(setStatus('to_verify')).rejects.toThrow();
     });
   });
 

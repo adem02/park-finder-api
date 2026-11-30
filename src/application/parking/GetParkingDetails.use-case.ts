@@ -20,7 +20,7 @@ import { Comment } from '../../domain/entities/Comment';
 import { ResourceNotFoundException } from '../../domain/exceptions/ResourceNotFound.exception';
 import { COMMENTS_RECENT_LIMIT } from '../../domain/constants/comment.constants';
 import { ModerationPolicy } from '../../domain/policies/ModerationPolicy';
-import type { ContentItemReportReason } from '../../domain/types/content-report.types';
+import type { ModerationReason } from '../../domain/types/content-report.types';
 import { ResolveActorUseCase } from '../auth/ResolveActor.use-case';
 
 export interface GetParkingDetailsRequest {
@@ -34,7 +34,7 @@ export interface ParkingPhotoItem {
   url: string;
   isMine: boolean;
   /** Hidden by the team: only its author and the team get it, with the reason. */
-  moderation: { reason: ContentItemReportReason; note: string | null } | null;
+  moderation: { reason: ModerationReason; note: string | null } | null;
 }
 
 export interface GetParkingDetailsResponse {

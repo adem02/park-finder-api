@@ -70,6 +70,31 @@ export class ParkingPhotoItemResponseDto {
   moderation!: { reason: string; note: string | null } | null;
 }
 
+export class ParkingVerificationResponseDto {
+  @ApiProperty({
+    enum: [
+      'paying',
+      'private_access',
+      'not_exists',
+      'wrong_info',
+      'dangerous',
+      'other',
+    ],
+    description: 'Why the team marked it "à vérifier"',
+  })
+  reason!: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Public note for users',
+  })
+  note!: string | null;
+
+  @ApiProperty()
+  since!: Date;
+}
+
 export class GetParkingDetailsOutputDTO {
   @ApiProperty({ example: 'a1b2c3d4-...' })
   readonly id: string;
@@ -108,6 +133,14 @@ export class GetParkingDetailsOutputDTO {
   @ApiProperty({ type: [CommentResponseDto] })
   readonly recentComments: CommentResponseDto[];
 
+  @ApiProperty({
+    type: ParkingVerificationResponseDto,
+    nullable: true,
+    description:
+      'Marked "à vérifier" by the team (banner shown to everyone, the parking stays shown). Null otherwise.',
+  })
+  readonly verification: ParkingVerificationResponseDto | null;
+
   @ApiProperty()
   readonly createdAt: Date;
 
@@ -123,6 +156,13 @@ export class GetParkingDetailsOutputDTO {
     this.totalSpots = parking.totalSpots;
     this.photos = parking.photos;
     this.photoItems = response.photoItems.map((photo) => ({ ...photo }));
+    this.verification = parking.verification
+      ? {
+          reason: parking.verification.reason,
+          note: parking.verification.note,
+          since: parking.verification.decidedAt,
+        }
+      : null;
     this.coordinates = parking.coordinates;
     this.addedBy = {
       id: addedBy.id,

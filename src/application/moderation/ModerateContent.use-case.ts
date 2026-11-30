@@ -21,7 +21,7 @@ import { ActorVO } from '../../domain/value-objects/Actor.vo';
 import { ModerationDecisionVO } from '../../domain/value-objects/ModerationDecision.vo';
 import { UuidGenerator } from '../../common/utils/UuidGenerator';
 
-export interface HideContentRequest {
+export interface ModerateContentRequest {
   actor: ActorVO;
   target: ModeratableTarget;
   reason: string;
@@ -29,12 +29,14 @@ export interface HideContentRequest {
 }
 
 /**
- * Hides a comment or a photo (never deletes it: rule 6). Rank is checked against its author
- * (rule 2). Already hidden: nothing changes, nothing is logged (idempotent PUT). The hiding, the
- * closing of every pending report on it and the log entry succeed or fail together (rule 5).
+ * Applies a moderation decision: a comment or a photo is hidden (never deleted: rule 6), a parking
+ * is marked "à vérifier" (it stays shown, with a banner). Rank is checked against the content's
+ * author (rule 2). Already decided: nothing changes, nothing is logged (idempotent PUT). The
+ * decision, the closing of every pending report on the content and the log entry succeed or
+ * fail together (rule 5).
  */
 @Injectable()
-export class HideContentUseCase {
+export class ModerateContentUseCase {
   constructor(
     @Inject(MODERATED_CONTENT_REPOSITORY)
     private readonly contents: ModeratedContentRepository,
@@ -50,7 +52,7 @@ export class HideContentUseCase {
     target,
     reason,
     note,
-  }: HideContentRequest): Promise<void> {
+  }: ModerateContentRequest): Promise<void> {
     const content = await this.contents.find(target);
     if (!content) throw new ResourceNotFoundException(`No such ${target.kind}`);
 
@@ -59,7 +61,7 @@ export class HideContentUseCase {
       role: await this.roles.findRoleOf(content.authorId),
     });
     // Validated before writing anything: a bad reason is a 400, not a rolled-back half-action.
-    const decision = ModerationDecisionVO.forContentItem({
+    const decision = ModerationDecisionVO.forKind(target.kind, {
       actor,
       reason,
       note,
@@ -69,7 +71,7 @@ export class HideContentUseCase {
 
     await this.transaction.run(async () => {
       // Conditional: of two moderators hiding at once, the second changes nothing.
-      if (!(await this.contents.hide(target, decision))) return;
+      if (!(await this.contents.applyDecision(target, decision))) return;
 
       const closedReports = await this.reports.closePending(
         content.target,
@@ -77,7 +79,7 @@ export class HideContentUseCase {
         decision.decidedAt,
       );
       await this.log.append(
-        ModerationEntry.contentHidden({
+        ModerationEntry.contentModerated({
           id: UuidGenerator.Generate(),
           actor,
           target: content.target,

@@ -148,6 +148,13 @@ class ParkingItemDto {
   @ApiProperty({ example: false })
   verified!: boolean;
 
+  @ApiProperty({
+    example: false,
+    description:
+      'Marked "à vérifier" by the team: show a badge, the parking stays listed',
+  })
+  toVerify!: boolean;
+
   @ApiProperty()
   createdAt!: Date;
 }
@@ -190,6 +197,7 @@ export class FindNearbyParkingsOutputDto {
           score: score.netScore,
         },
         verified: score.isVerified,
+        toVerify: parking.isToVerify(),
         createdAt: parking.createdAt,
       };
     });

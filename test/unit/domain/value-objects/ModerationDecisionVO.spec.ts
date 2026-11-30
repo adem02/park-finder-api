@@ -88,6 +88,37 @@ describe('ModerationDecisionVO', () => {
     });
   });
 
+  describe('forKind', () => {
+    it('should take the parking reasons for a parking ("à vérifier")', () => {
+      const decision = ModerationDecisionVO.forKind('parking', {
+        actor: moderator,
+        reason: 'paying',
+        note: 'Panneau payant posé',
+        at: AT,
+      });
+
+      expect(decision).toMatchObject({
+        reason: 'paying',
+        note: 'Panneau payant posé',
+      });
+    });
+
+    it.each<['parking' | 'comment' | 'photo', string]>([
+      ['parking', 'spam'],
+      ['parking', 'downvoted'],
+      ['comment', 'paying'],
+      ['photo', 'dangerous'],
+    ])('should refuse for a %s the reason "%s"', (kind, reason) => {
+      expect(() =>
+        ModerationDecisionVO.forKind(kind, {
+          actor: moderator,
+          reason,
+          at: AT,
+        }),
+      ).toThrow(InvalidModerationDecisionException);
+    });
+  });
+
   it('should name its author with the rank they had when deciding (rule 10)', () => {
     const decision = ModerationDecisionVO.reconstitute({
       decidedBy: 'modo-1',
