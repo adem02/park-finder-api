@@ -20,3 +20,4 @@ export * from './ModerationLog.repository';
 export * from './ContentReport.repository';
 export * from './ModeratedContent.repository';
 export * from './Sanction.repository';
+export * from './ModerationOverview.repository';

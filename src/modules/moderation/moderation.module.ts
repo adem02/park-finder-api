@@ -5,7 +5,11 @@ import {
   MODERATION_LOG,
   SANCTION_REPOSITORY,
   USER_REPOSITORY,
+  MODERATION_OVERVIEW_REPOSITORY,
 } from '../../common/constants/injection-tokens.constants';
+import { GetParkingModerationUseCase } from '../../application/moderation/GetParkingModeration.use-case';
+import { ListActiveMutesUseCase } from '../../application/sanction/ListActiveMutes.use-case';
+import { DrizzleModerationOverviewRepository } from '../../infrastructure/orm/repositories/DrizzleModerationOverview.repository';
 import { IssueSanctionUseCase } from '../../application/sanction/IssueSanction.use-case';
 import { LiftSanctionUseCase } from '../../application/sanction/LiftSanction.use-case';
 import { ListUserSanctionsUseCase } from '../../application/sanction/ListUserSanctions.use-case';
@@ -42,6 +46,12 @@ import { ModerationController } from './moderation.controller';
     IssueSanctionUseCase,
     LiftSanctionUseCase,
     ListUserSanctionsUseCase,
+    {
+      provide: MODERATION_OVERVIEW_REPOSITORY,
+      useClass: DrizzleModerationOverviewRepository,
+    },
+    GetParkingModerationUseCase,
+    ListActiveMutesUseCase,
   ],
 })
 export class ModerationModule {}

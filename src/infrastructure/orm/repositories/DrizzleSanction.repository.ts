@@ -4,27 +4,10 @@ import type {
   SanctionHistoryItem,
   SanctionRepository,
 } from '../../../application/gateway';
-import { Sanction } from '../../../domain/entities/Sanction';
+import type { Sanction } from '../../../domain/entities/Sanction';
+import { SanctionMapper } from '../mapper/Sanction.mapper';
 import { DrizzleService } from '../drizzle/Drizzle.service';
 import { sanctions, users } from '../drizzle/schema';
-
-type SanctionRow = typeof sanctions.$inferSelect;
-
-const toDomain = (row: SanctionRow): Sanction =>
-  Sanction.reconstitute({
-    id: row.id,
-    userId: row.userId,
-    type: row.type,
-    reason: row.reason,
-    startsAt: row.startsAt,
-    endsAt: row.endsAt,
-    // Set null only if the issuing account row were deleted (accounts are anonymized instead).
-    issuedBy: row.issuedById ?? '',
-    issuedByRole: row.issuedByRole,
-    liftedAt: row.liftedAt,
-    liftedBy: row.liftedById,
-    liftReason: row.liftReason,
-  });
 
 const issuers = aliasedTable(users, 'issuers');
 const lifters = aliasedTable(users, 'lifters');
@@ -45,7 +28,7 @@ export class DrizzleSanctionRepository implements SanctionRepository {
       .from(sanctions)
       .where(and(eq(sanctions.userId, userId), isNull(sanctions.liftedAt)))
       .orderBy(desc(sanctions.startsAt));
-    return rows.map(toDomain);
+    return rows.map((row) => SanctionMapper.toDomain(row));
   }
 
   async insert(sanction: Sanction): Promise<void> {
@@ -67,7 +50,7 @@ export class DrizzleSanctionRepository implements SanctionRepository {
       .from(sanctions)
       .where(eq(sanctions.id, id))
       .limit(1);
-    return row ? toDomain(row) : null;
+    return row ? SanctionMapper.toDomain(row) : null;
   }
 
   async lift(
@@ -97,7 +80,7 @@ export class DrizzleSanctionRepository implements SanctionRepository {
       .where(eq(sanctions.userId, userId))
       .orderBy(desc(sanctions.startsAt), desc(sanctions.id));
     return rows.map((row) => ({
-      sanction: toDomain(row.sanction),
+      sanction: SanctionMapper.toDomain(row.sanction),
       issuerUsername: row.issuerUsername,
       lifterUsername: row.lifterUsername,
     }));
