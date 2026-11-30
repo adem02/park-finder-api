@@ -61,18 +61,25 @@ const moderationColumns = () => ({
   moderationNote: varchar('moderationNote', { length: 500 }),
 });
 
-/** Comments and photos are visible or hidden; a hidden one carries its decision, a visible one none. */
+/**
+ * Moderation state check: a content is visible, or carries a decision (`hidden` for comments and
+ * photos, `to_verify` for parkings, which stay shown); a decided one carries the whole decision,
+ * a visible one none.
+ */
 const moderationChecks = (
   table: string,
   columns: Record<keyof ReturnType<typeof moderationColumns>, Column>,
-) => [
-  check(
-    `${table}_status_check`,
-    sql`${columns.status} IN ('visible', 'hidden')`,
-  ),
-  check(
-    `${table}_moderation_check`,
-    sql`(${columns.status} = 'hidden'
+  decided: 'hidden' | 'to_verify' = 'hidden',
+) => {
+  const decidedStatus = sql.raw(`'${decided}'`);
+  return [
+    check(
+      `${table}_status_check`,
+      sql`${columns.status} IN ('visible', ${decidedStatus})`,
+    ),
+    check(
+      `${table}_moderation_check`,
+      sql`(${columns.status} = ${decidedStatus}
           AND ${columns.moderatedByRole} IS NOT NULL
           AND ${columns.moderatedAt} IS NOT NULL
           AND ${columns.moderationReason} IS NOT NULL)
@@ -82,8 +89,9 @@ const moderationChecks = (
           AND ${columns.moderatedAt} IS NULL
           AND ${columns.moderationReason} IS NULL
           AND ${columns.moderationNote} IS NULL)`,
-  ),
-];
+    ),
+  ];
+};
 
 export const geoPoint = customType<{ data: string }>({
   dataType() {
@@ -147,8 +155,12 @@ export const parkings = pgTable(
     updatedAt: timestamp('updatedAt', { withTimezone: true }).$onUpdate(
       () => new Date(),
     ),
+    ...moderationColumns(),
   },
-  (table) => [index('parkings_location_idx').using('gist', table.location)],
+  (table) => [
+    index('parkings_location_idx').using('gist', table.location),
+    ...moderationChecks('parkings', table, 'to_verify'),
+  ],
 );
 
 /**

@@ -8,6 +8,8 @@ export const MODERATION_ACTIONS = [
   'comment.restored',
   'photo.hidden',
   'photo.restored',
+  'parking.flagged',
+  'parking.unflagged',
 ] as const;
 
 /** The GitHub workflow is not an app role: it is logged as this actor role. */

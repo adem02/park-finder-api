@@ -8,6 +8,7 @@ import {
 } from '../constants/parking.constants';
 import { CoordinatesVO } from '../value-objects/Coordinates.vo';
 import { User } from './User';
+import { ModerationDecisionVO } from '../value-objects/ModerationDecision.vo';
 import { InvalidParkingNameLengthException } from '../exceptions/InvalidParkingNameLength.exception';
 import { InvalidParkingTotalSpotsException } from '../exceptions/InvalidParkingTotalSpots.exception';
 import { ParkingPhotosMaxLengthExceededException } from '../exceptions/ParkingPhotosMaxLengthExceeded.exception';
@@ -21,6 +22,8 @@ interface ParkingParams {
   addedBy: User;
   createdAt: Date;
   updatedAt?: Date;
+  /** The decision marking it "à vérifier"; absent when not. */
+  verification?: ModerationDecisionVO | null;
 }
 
 export class Parking {
@@ -33,7 +36,13 @@ export class Parking {
     readonly addedBy: User,
     readonly createdAt: Date,
     readonly updatedAt?: Date,
+    readonly verification: ModerationDecisionVO | null = null,
   ) {}
+
+  /** Marked "à vérifier" by the team: still shown everywhere, with the reason (PR 7b). */
+  isToVerify(): boolean {
+    return this.verification !== null;
+  }
 
   static create(params: ParkingParams) {
     if (
@@ -76,6 +85,7 @@ export class Parking {
       params.addedBy,
       params.createdAt,
       params.updatedAt,
+      params.verification ?? null,
     );
   }
 
@@ -114,6 +124,7 @@ export class Parking {
       this.addedBy,
       this.createdAt,
       this.updatedAt,
+      this.verification,
     );
   }
 }

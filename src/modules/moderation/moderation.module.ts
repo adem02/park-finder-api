@@ -4,8 +4,8 @@ import {
   MODERATED_CONTENT_REPOSITORY,
   MODERATION_LOG,
 } from '../../common/constants/injection-tokens.constants';
-import { HideContentUseCase } from '../../application/moderation/HideContent.use-case';
-import { RestoreContentUseCase } from '../../application/moderation/RestoreContent.use-case';
+import { ModerateContentUseCase } from '../../application/moderation/ModerateContent.use-case';
+import { UndoModerationUseCase } from '../../application/moderation/UndoModeration.use-case';
 import { DrizzleModeratedContentRepository } from '../../infrastructure/orm/repositories/DrizzleModeratedContent.repository';
 import { DismissReportsUseCase } from '../../application/moderation/DismissReports.use-case';
 import { ListReportQueueUseCase } from '../../application/moderation/ListReportQueue.use-case';
@@ -28,8 +28,8 @@ import { ModerationController } from './moderation.controller';
     },
     ListReportQueueUseCase,
     DismissReportsUseCase,
-    HideContentUseCase,
-    RestoreContentUseCase,
+    ModerateContentUseCase,
+    UndoModerationUseCase,
   ],
 })
 export class ModerationModule {}

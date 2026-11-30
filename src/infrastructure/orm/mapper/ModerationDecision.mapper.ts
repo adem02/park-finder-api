@@ -1,5 +1,8 @@
-import { CONTENT_ITEM_REPORT_REASONS } from '../../../domain/constants/content-report.constants';
-import type { ContentItemReportReason } from '../../../domain/types/content-report.types';
+import {
+  CONTENT_ITEM_REPORT_REASONS,
+  PARKING_REPORT_REASONS,
+} from '../../../domain/constants/content-report.constants';
+import type { ModerationReason } from '../../../domain/types/content-report.types';
 import type { StoredRole } from '../../../domain/types/role.types';
 import { ModerationDecisionVO } from '../../../domain/value-objects/ModerationDecision.vo';
 
@@ -13,36 +16,41 @@ export interface ModerationColumns {
   moderationNote: string | null;
 }
 
-const isContentItemReason = (
-  value: string | null,
-): value is ContentItemReportReason =>
-  value !== null &&
-  (CONTENT_ITEM_REPORT_REASONS as readonly string[]).includes(value);
+const MODERATION_REASONS: readonly string[] = [
+  ...CONTENT_ITEM_REPORT_REASONS,
+  ...PARKING_REPORT_REASONS,
+];
+
+const isModerationReason = (value: string | null): value is ModerationReason =>
+  value !== null && MODERATION_REASONS.includes(value);
 
 export class ModerationDecisionMapper {
-  /** The decision hiding the content, or null when it is visible. */
+  /** The decision the content carries (hidden, or "à vérifier"), or null when it is visible. */
   static toDomain(row: ModerationColumns): ModerationDecisionVO | null {
-    if (row.status !== 'hidden') return null;
+    if (row.status === 'visible') return null;
     if (!row.moderatedByRole || !row.moderatedAt) {
-      // The database CHECK forbids it: a hidden content always carries its decision.
-      throw new Error('Hidden content without its moderation decision');
+      // The database CHECK forbids it: a decided content always carries its decision.
+      throw new Error('Moderated content without its moderation decision');
     }
     return ModerationDecisionVO.reconstitute({
       // Set null only if the deciding account row were deleted (accounts are anonymized instead).
       decidedBy: row.moderatedById ?? '',
       decidedByRole: row.moderatedByRole,
       decidedAt: row.moderatedAt,
-      reason: isContentItemReason(row.moderationReason)
+      reason: isModerationReason(row.moderationReason)
         ? row.moderationReason
         : 'other',
       note: row.moderationNote,
     });
   }
 
-  /** The columns to write when hiding. */
-  static hiddenBy(decision: ModerationDecisionVO) {
+  /** The columns to write when deciding: `hidden` (comment, photo) or `to_verify` (parking). */
+  static decidedBy(
+    decision: ModerationDecisionVO,
+    status: 'hidden' | 'to_verify' = 'hidden',
+  ) {
     return {
-      status: 'hidden' as const,
+      status,
       moderatedById: decision.decidedBy,
       moderatedByRole: decision.decidedByRole,
       moderatedAt: decision.decidedAt,
@@ -51,7 +59,7 @@ export class ModerationDecisionMapper {
     };
   }
 
-  /** The columns to write when restoring: back to visible, no decision kept (the log keeps it). */
+  /** The columns to write when undoing: back to visible, no decision kept (the log keeps it). */
   static visible() {
     return {
       status: 'visible' as const,

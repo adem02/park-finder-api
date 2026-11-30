@@ -23,12 +23,13 @@ import {
 } from '@nestjs/swagger';
 import { DismissReportsUseCase } from '../../application/moderation/DismissReports.use-case';
 import { ListReportQueueUseCase } from '../../application/moderation/ListReportQueue.use-case';
-import { HideContentUseCase } from '../../application/moderation/HideContent.use-case';
-import { RestoreContentUseCase } from '../../application/moderation/RestoreContent.use-case';
+import { ModerateContentUseCase } from '../../application/moderation/ModerateContent.use-case';
+import { UndoModerationUseCase } from '../../application/moderation/UndoModeration.use-case';
 import {
-  HideContentInputDTO,
-  RestoreContentInputDTO,
-} from './dto/HideContent.dto';
+  FlagParkingInputDTO,
+  ModerateContentInputDTO,
+  UndoModerationInputDTO,
+} from './dto/ModerateContent.dto';
 import { REPORT_QUEUE_DEFAULT_LIMIT } from '../../domain/constants/content-report.constants';
 import { ActorVO } from '../../domain/value-objects/Actor.vo';
 import { CurrentActor } from '../auth/decorators/current-actor.decorator';
@@ -48,8 +49,8 @@ export class ModerationController {
   constructor(
     private readonly listReportQueue: ListReportQueueUseCase,
     private readonly dismissReports: DismissReportsUseCase,
-    private readonly hideContent: HideContentUseCase,
-    private readonly restoreContent: RestoreContentUseCase,
+    private readonly moderateContent: ModerateContentUseCase,
+    private readonly undoModeration: UndoModerationUseCase,
   ) {}
 
   @Get('reports')
@@ -122,9 +123,9 @@ export class ModerationController {
   async hideComment(
     @CurrentActor() actor: ActorVO,
     @Param('commentId') commentId: string,
-    @Body() body: HideContentInputDTO,
+    @Body() body: ModerateContentInputDTO,
   ): Promise<void> {
-    await this.hideContent.execute({
+    await this.moderateContent.execute({
       actor,
       target: { kind: 'comment', commentId },
       reason: body.reason,
@@ -147,9 +148,9 @@ export class ModerationController {
   async restoreComment(
     @CurrentActor() actor: ActorVO,
     @Param('commentId') commentId: string,
-    @Body() body: RestoreContentInputDTO,
+    @Body() body: UndoModerationInputDTO,
   ): Promise<void> {
-    await this.restoreContent.execute({
+    await this.undoModeration.execute({
       actor,
       target: { kind: 'comment', commentId },
       reason: body.reason,
@@ -174,9 +175,9 @@ export class ModerationController {
   async hidePhoto(
     @CurrentActor() actor: ActorVO,
     @Param('photoId') photoId: string,
-    @Body() body: HideContentInputDTO,
+    @Body() body: ModerateContentInputDTO,
   ): Promise<void> {
-    await this.hideContent.execute({
+    await this.moderateContent.execute({
       actor,
       target: { kind: 'photo', photoId },
       reason: body.reason,
@@ -200,11 +201,63 @@ export class ModerationController {
   async restorePhoto(
     @CurrentActor() actor: ActorVO,
     @Param('photoId') photoId: string,
-    @Body() body: RestoreContentInputDTO,
+    @Body() body: UndoModerationInputDTO,
   ): Promise<void> {
-    await this.restoreContent.execute({
+    await this.undoModeration.execute({
       actor,
       target: { kind: 'photo', photoId },
+      reason: body.reason,
+    });
+  }
+
+  @Put('parkings/:parkingId/to-verify')
+  @RequirePermission('parking.flag')
+  @HttpCode(204)
+  @ApiOperation({
+    summary:
+      'Mark a parking "à vérifier" (idempotent): it stays shown with a public banner (reason and note), its pending reports close',
+  })
+  @ApiNoContentResponse()
+  @ApiBadRequestResponse({
+    description: 'Reason not allowed, or "other" without a note',
+  })
+  @ApiForbiddenResponse({
+    description: 'Missing permission, rank, or own parking',
+  })
+  @ApiNotFoundResponse()
+  async flagParking(
+    @CurrentActor() actor: ActorVO,
+    @Param('parkingId') parkingId: string,
+    @Body() body: FlagParkingInputDTO,
+  ): Promise<void> {
+    await this.moderateContent.execute({
+      actor,
+      target: { kind: 'parking', parkingId },
+      reason: body.reason,
+      note: body.note,
+    });
+  }
+
+  @Delete('parkings/:parkingId/to-verify')
+  @RequirePermission('parking.flag')
+  @HttpCode(204)
+  @ApiOperation({
+    summary:
+      'Remove "à vérifier" (idempotent): the decision’s author, or a higher rank than theirs',
+  })
+  @ApiNoContentResponse()
+  @ApiForbiddenResponse({
+    description: 'Missing permission, or decision of an equal or higher rank',
+  })
+  @ApiNotFoundResponse()
+  async unflagParking(
+    @CurrentActor() actor: ActorVO,
+    @Param('parkingId') parkingId: string,
+    @Body() body: UndoModerationInputDTO,
+  ): Promise<void> {
+    await this.undoModeration.execute({
+      actor,
+      target: { kind: 'parking', parkingId },
       reason: body.reason,
     });
   }

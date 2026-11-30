@@ -3,6 +3,10 @@ import { CoordinatesVO } from '../../../domain/value-objects/Coordinates.vo';
 import { UserMapper } from './User.mapper';
 import { User as DomainUser } from '../../../domain/entities/User';
 import { PointsBalanceVO } from '../../../domain/value-objects/PointsBalance.vo';
+import {
+  ModerationDecisionMapper,
+  type ModerationColumns,
+} from './ModerationDecision.mapper';
 
 interface UserModel {
   id: string;
@@ -24,6 +28,13 @@ interface ParkingModel {
   createdAt: Date;
   updatedAt: Date | null;
   addedBy?: UserModel | null;
+  /** Read with the parking row; absent when built by hand (then not "à vérifier"). */
+  status?: ModerationColumns['status'];
+  moderatedById?: ModerationColumns['moderatedById'];
+  moderatedByRole?: ModerationColumns['moderatedByRole'];
+  moderatedAt?: ModerationColumns['moderatedAt'];
+  moderationReason?: ModerationColumns['moderationReason'];
+  moderationNote?: ModerationColumns['moderationNote'];
 }
 
 export class ParkingMapper {
@@ -51,6 +62,16 @@ export class ParkingMapper {
       addedBy,
       createdAt: model.createdAt,
       updatedAt: model.updatedAt ?? undefined,
+      verification: model.status
+        ? ModerationDecisionMapper.toDomain({
+            status: model.status,
+            moderatedById: model.moderatedById ?? null,
+            moderatedByRole: model.moderatedByRole ?? null,
+            moderatedAt: model.moderatedAt ?? null,
+            moderationReason: model.moderationReason ?? null,
+            moderationNote: model.moderationNote ?? null,
+          })
+        : null,
     });
   }
 }

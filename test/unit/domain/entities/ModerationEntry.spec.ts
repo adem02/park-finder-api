@@ -148,7 +148,7 @@ describe('ModerationEntry', () => {
     });
   });
 
-  describe('contentHidden and contentRestored', () => {
+  describe('contentModerated and moderationUndone', () => {
     const moderator = ActorVO.create('modo-1', RoleVO.create('moderator'));
     const admin = ActorVO.create('admin-1', RoleVO.create('admin'));
     const decision = ModerationDecisionVO.forContentItem({
@@ -159,7 +159,7 @@ describe('ModerationEntry', () => {
     });
 
     it('should log a hidden comment with the reason code, the note and the reports closed', () => {
-      const entry = ModerationEntry.contentHidden({
+      const entry = ModerationEntry.contentModerated({
         id: 'e-1',
         actor: moderator,
         target: { kind: 'comment', parkingId: 'p1', commentId: 'c1' },
@@ -179,8 +179,45 @@ describe('ModerationEntry', () => {
       });
     });
 
+    it('should log a parking marked and unmarked "à vérifier"', () => {
+      const flag = ModerationDecisionVO.forKind('parking', {
+        actor: moderator,
+        reason: 'paying',
+        note: 'Panneau payant',
+        at: AT,
+      });
+      const target = { kind: 'parking', parkingId: 'p1' } as const;
+
+      const flagged = ModerationEntry.contentModerated({
+        id: 'e-3',
+        actor: moderator,
+        target,
+        decision: flag,
+        closedReports: 0,
+      });
+      const unflagged = ModerationEntry.moderationUndone({
+        id: 'e-4',
+        actor: admin,
+        target,
+        undone: flag,
+        at: AT,
+      });
+
+      expect(flagged).toMatchObject({
+        action: 'parking.flagged',
+        targetType: 'parking',
+        targetId: 'p1',
+        reason: 'Panneau payant',
+        metadata: { parkingId: 'p1', reasonCode: 'paying', closedReports: '0' },
+      });
+      expect(unflagged).toMatchObject({
+        action: 'parking.unflagged',
+        metadata: { parkingId: 'p1', decidedBy: 'modo-1' },
+      });
+    });
+
     it('should log a restored photo with who had hidden it', () => {
-      const entry = ModerationEntry.contentRestored({
+      const entry = ModerationEntry.moderationUndone({
         id: 'e-2',
         actor: admin,
         target: { kind: 'photo', parkingId: 'p1', photoId: 'ph1' },
@@ -195,7 +232,7 @@ describe('ModerationEntry', () => {
         targetType: 'photo',
         targetId: 'ph1',
         reason: 'Après vérification',
-        metadata: { parkingId: 'p1', hiddenBy: 'modo-1' },
+        metadata: { parkingId: 'p1', decidedBy: 'modo-1' },
       });
     });
   });

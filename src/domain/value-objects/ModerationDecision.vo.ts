@@ -1,45 +1,61 @@
-import { CONTENT_ITEM_REPORT_REASONS } from '../constants/content-report.constants';
+import {
+  CONTENT_ITEM_REPORT_REASONS,
+  PARKING_REPORT_REASONS,
+} from '../constants/content-report.constants';
 import { MODERATION_NOTE_MAX_LENGTH } from '../constants/content-moderation.constants';
 import { InvalidModerationDecisionException } from '../exceptions/InvalidModerationDecision.exception';
-import type { ContentItemReportReason } from '../types/content-report.types';
+import type { ModerationReason } from '../types/content-report.types';
+import type { ModeratableKind } from '../types/content-moderation.types';
 import type { DecisionAuthor } from '../types/moderation.types';
 import type { StoredRole } from '../types/role.types';
 import { ActorVO } from './Actor.vo';
 import { RoleVO } from './Role.vo';
 
-const isContentItemReason = (value: string): value is ContentItemReportReason =>
-  (CONTENT_ITEM_REPORT_REASONS as readonly string[]).includes(value);
+/** The reasons allowed for each kind of content: the same lists as the reports. */
+const REASONS_BY_KIND: Record<ModeratableKind, readonly ModerationReason[]> = {
+  comment: CONTENT_ITEM_REPORT_REASONS,
+  photo: CONTENT_ITEM_REPORT_REASONS,
+  parking: PARKING_REPORT_REASONS,
+};
 
 /**
- * A decision kept on the content it hides: who decided, their rank **at that moment** (rule 10:
- * a snapshot, like the price on an order line), when, and why. The author of the content reads
- * the reason; the rank decides who may undo it.
+ * A decision kept on the content it applies to (a hidden comment or photo, a parking "à vérifier"):
+ * who decided, their rank **at that moment** (rule 10: a snapshot, like the price on an order
+ * line), when, and why. The reason is shown; the rank decides who may undo it.
  */
 export class ModerationDecisionVO {
   private constructor(
     readonly decidedBy: string,
     readonly decidedByRole: StoredRole,
     readonly decidedAt: Date,
-    readonly reason: ContentItemReportReason,
+    readonly reason: ModerationReason,
     readonly note: string | null,
   ) {}
 
-  /** Hiding a comment or a photo: a reason from the same list as the reports, a note for "other". */
-  static forContentItem(input: {
-    actor: ActorVO;
-    reason: string;
-    note?: string;
-    at: Date;
-  }): ModerationDecisionVO {
+  /**
+   * A decision on a content of this kind: a reason from its report list (comments and photos:
+   * inappropriate, personal data…; parkings: paying, private access…), a note for "other".
+   */
+  static forKind(
+    kind: ModeratableKind,
+    input: {
+      actor: ActorVO;
+      reason: string;
+      note?: string;
+      at: Date;
+    },
+  ): ModerationDecisionVO {
+    const allowed = REASONS_BY_KIND[kind];
     const role = input.actor.role.name;
     if (role === 'user') {
       throw new InvalidModerationDecisionException(
         'Only the team takes moderation decisions.',
       );
     }
-    if (!isContentItemReason(input.reason)) {
+    const reason = allowed.find((candidate) => candidate === input.reason);
+    if (!reason) {
       throw new InvalidModerationDecisionException(
-        `Reason must be one of: ${CONTENT_ITEM_REPORT_REASONS.join(', ')}.`,
+        `Reason must be one of: ${allowed.join(', ')}.`,
       );
     }
     const note = input.note?.trim() ?? '';
@@ -48,7 +64,7 @@ export class ModerationDecisionVO {
         `A note must be at most ${MODERATION_NOTE_MAX_LENGTH} characters long.`,
       );
     }
-    if (input.reason === 'other' && note.length === 0) {
+    if (reason === 'other' && note.length === 0) {
       throw new InvalidModerationDecisionException(
         'A note is required with the reason "other".',
       );
@@ -58,16 +74,26 @@ export class ModerationDecisionVO {
       input.actor.userId,
       role,
       input.at,
-      input.reason,
+      reason,
       note.length > 0 ? note : null,
     );
+  }
+
+  /** Hiding a comment or a photo. */
+  static forContentItem(input: {
+    actor: ActorVO;
+    reason: string;
+    note?: string;
+    at: Date;
+  }): ModerationDecisionVO {
+    return ModerationDecisionVO.forKind('comment', input);
   }
 
   static reconstitute(input: {
     decidedBy: string;
     decidedByRole: StoredRole;
     decidedAt: Date;
-    reason: ContentItemReportReason;
+    reason: ModerationReason;
     note: string | null;
   }): ModerationDecisionVO {
     return new ModerationDecisionVO(

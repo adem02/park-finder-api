@@ -1,9 +1,9 @@
-import { RestoreContentUseCase } from '../../../../src/application/moderation/RestoreContent.use-case';
+import { UndoModerationUseCase } from '../../../../src/application/moderation/UndoModeration.use-case';
 import type {
   ModeratedContent,
   ModeratedContentRepository,
   ModerationLog,
-  RestoreOutcome,
+  UndoOutcome,
 } from '../../../../src/application/gateway';
 import type { TransactionRunner } from '../../../../src/application/gateway/TransactionRunner';
 import type { StoredRole } from '../../../../src/domain/types/role.types';
@@ -36,25 +36,25 @@ const hiddenBy = (
 
 const setup = (
   content: ModeratedContent | null,
-  outcome: RestoreOutcome = 'restored',
+  outcome: UndoOutcome = 'undone',
 ) => {
   const contents = {
     find: jest.fn().mockResolvedValue(content),
-    hide: jest.fn(),
-    restore: jest.fn().mockResolvedValue(outcome),
+    applyDecision: jest.fn(),
+    undoDecision: jest.fn().mockResolvedValue(outcome),
   } as jest.Mocked<ModeratedContentRepository>;
   const log: jest.Mocked<ModerationLog> = { append: jest.fn() };
   const transaction: jest.Mocked<TransactionRunner> = {
     run: jest.fn((work: () => Promise<unknown>) => work()) as never,
   };
   return {
-    useCase: new RestoreContentUseCase(contents, log, transaction),
+    useCase: new UndoModerationUseCase(contents, log, transaction),
     contents,
     log,
   };
 };
 
-describe('RestoreContentUseCase', () => {
+describe('UndoModerationUseCase', () => {
   it('should let the decision’s author restore it, and log who had hidden it', async () => {
     const { useCase, contents, log } = setup(hiddenBy('modo-1', 'moderator'));
 
@@ -64,12 +64,12 @@ describe('RestoreContentUseCase', () => {
       reason: 'Erreur de ma part',
     });
 
-    expect(contents.restore).toHaveBeenCalledWith(PHOTO, 3);
+    expect(contents.undoDecision).toHaveBeenCalledWith(PHOTO, 3);
     expect(log.append).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'photo.restored',
         reason: 'Erreur de ma part',
-        metadata: { parkingId: 'p1', hiddenBy: 'modo-1' },
+        metadata: { parkingId: 'p1', decidedBy: 'modo-1' },
       }),
     );
   });
@@ -82,7 +82,7 @@ describe('RestoreContentUseCase', () => {
       target: PHOTO,
     });
 
-    expect(contents.restore).toHaveBeenCalled();
+    expect(contents.undoDecision).toHaveBeenCalled();
   });
 
   it.each<[StoredRole, StoredRole]>([
@@ -99,7 +99,7 @@ describe('RestoreContentUseCase', () => {
       await expect(
         useCase.execute({ actor: actorAs(actorRole, 'me'), target: PHOTO }),
       ).rejects.toThrow(CannotUndoDecisionException);
-      expect(contents.restore).not.toHaveBeenCalled();
+      expect(contents.undoDecision).not.toHaveBeenCalled();
     },
   );
 
@@ -124,7 +124,7 @@ describe('RestoreContentUseCase', () => {
   it('should change nothing on a visible content, or one restored concurrently', async () => {
     const visible = { ...hiddenBy('modo-1', 'moderator'), decision: null };
     const first = setup(visible);
-    const second = setup(hiddenBy('modo-1', 'moderator'), 'not_hidden');
+    const second = setup(hiddenBy('modo-1', 'moderator'), 'not_moderated');
 
     await first.useCase.execute({
       actor: actorAs('admin', 'a'),
@@ -135,7 +135,7 @@ describe('RestoreContentUseCase', () => {
       target: PHOTO,
     });
 
-    expect(first.contents.restore).not.toHaveBeenCalled();
+    expect(first.contents.undoDecision).not.toHaveBeenCalled();
     expect(second.log.append).not.toHaveBeenCalled();
   });
 
