@@ -29,6 +29,12 @@ import { UndoModerationUseCase } from '../../application/moderation/UndoModerati
 import { IssueSanctionUseCase } from '../../application/sanction/IssueSanction.use-case';
 import { LiftSanctionUseCase } from '../../application/sanction/LiftSanction.use-case';
 import { ListUserSanctionsUseCase } from '../../application/sanction/ListUserSanctions.use-case';
+import { ListActiveMutesUseCase } from '../../application/sanction/ListActiveMutes.use-case';
+import { GetParkingModerationUseCase } from '../../application/moderation/GetParkingModeration.use-case';
+import {
+  ActiveMuteDTO,
+  ParkingModerationOutputDTO,
+} from './dto/ModerationOverview.dto';
 import {
   IssuedSanctionOutputDTO,
   LiftSanctionInputDTO,
@@ -65,6 +71,8 @@ export class ModerationController {
     private readonly issueSanction: IssueSanctionUseCase,
     private readonly liftSanction: LiftSanctionUseCase,
     private readonly listUserSanctions: ListUserSanctionsUseCase,
+    private readonly getParkingModeration: GetParkingModerationUseCase,
+    private readonly listActiveMutes: ListActiveMutesUseCase,
   ) {}
 
   @Get('reports')
@@ -372,5 +380,36 @@ export class ModerationController {
       targetUserId: userId,
     });
     return history.map((item) => new SanctionHistoryItemDTO(item, now));
+  }
+
+  @Get('parkings/:parkingId')
+  @RequirePermission('reports.review')
+  @ApiOperation({
+    summary:
+      'What the team sees on a parking page: every content (hidden ones included), its pending reports, who decided, and what the actor may do',
+  })
+  @ApiOkResponse({ type: ParkingModerationOutputDTO })
+  @ApiForbiddenResponse({ description: 'Not in the team' })
+  @ApiNotFoundResponse()
+  async parkingModeration(
+    @CurrentActor() actor: ActorVO,
+    @Param('parkingId') parkingId: string,
+  ): Promise<ParkingModerationOutputDTO> {
+    return new ParkingModerationOutputDTO(
+      await this.getParkingModeration.execute({ actor, parkingId }),
+    );
+  }
+
+  @Get('sanctions')
+  @RequirePermission('user.warn')
+  @ApiOperation({
+    summary:
+      'Mutes in force within the actor’s rank, the one ending soonest first',
+  })
+  @ApiOkResponse({ type: [ActiveMuteDTO] })
+  @ApiForbiddenResponse({ description: 'Not in the team' })
+  async activeMutes(@CurrentActor() actor: ActorVO): Promise<ActiveMuteDTO[]> {
+    const mutes = await this.listActiveMutes.execute({ actor });
+    return mutes.map((mute) => new ActiveMuteDTO(mute));
   }
 }
