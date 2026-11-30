@@ -49,6 +49,7 @@ const setup = (
       ),
     applyDecision: jest.fn().mockResolvedValue(options.hides ?? true),
     undoDecision: jest.fn(),
+    findDecidedContentsOf: jest.fn(),
   } as jest.Mocked<ModeratedContentRepository>;
   const roles = {
     findRoleOf: jest

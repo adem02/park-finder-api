@@ -39,4 +39,10 @@ export interface ModeratedContentRepository {
     target: ModeratableTarget,
     maxVisiblePhotos: number,
   ): Promise<UndoOutcome>;
+
+  /**
+   * The person's own contents that carry a decision (hidden comments and photos, parkings "à
+   * vérifier"), the most recent decision first: the "Modération" panel of their profile.
+   */
+  findDecidedContentsOf(authorId: string): Promise<ModeratedContent[]>;
 }

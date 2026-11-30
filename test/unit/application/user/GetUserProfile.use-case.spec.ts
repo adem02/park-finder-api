@@ -16,6 +16,11 @@ import type { UserStats } from '../../../../src/domain/types/user.types';
 import type { ParkingWithScore } from '../../../../src/domain/types/parking.types';
 import { ResolveActorUseCase } from '../../../../src/application/auth/ResolveActor.use-case';
 import { ActorVO } from '../../../../src/domain/value-objects/Actor.vo';
+import type {
+  ModeratedContentRepository,
+  SanctionRepository,
+} from '../../../../src/application/gateway';
+import { Sanction } from '../../../../src/domain/entities/Sanction';
 import { RoleVO } from '../../../../src/domain/value-objects/Role.vo';
 
 const makeUser = () =>
@@ -110,6 +115,7 @@ const makeUseCase = (
     leaderboard?: Partial<jest.Mocked<LeaderboardRepository>>;
     parking?: Partial<jest.Mocked<ParkingRepository>>;
     role?: string | null;
+    sanctions?: Sanction[];
   } = {},
 ) => {
   const userRepository = makeUserRepository(overrides.user);
@@ -129,12 +135,21 @@ const makeUseCase = (
       ),
   } as unknown as ResolveActorUseCase;
 
+  const sanctionRepository = {
+    findNotLifted: jest.fn().mockResolvedValue(overrides.sanctions ?? []),
+  } as unknown as jest.Mocked<SanctionRepository>;
+  const moderatedContentRepository = {
+    findDecidedContentsOf: jest.fn().mockResolvedValue([]),
+  } as unknown as jest.Mocked<ModeratedContentRepository>;
+
   const useCase = new GetUserProfileUseCase(
     userRepository,
     badgeRepository,
     leaderboardRepository,
     parkingRepository,
     contentReportRepository,
+    sanctionRepository,
+    moderatedContentRepository,
     resolveActor,
   );
 

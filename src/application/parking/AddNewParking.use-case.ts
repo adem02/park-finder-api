@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EnsureNotMutedUseCase } from '../sanction/EnsureNotMuted.use-case';
 import {
   PARKING_REPOSITORY,
   STORAGE_SERVICE,
@@ -43,11 +44,18 @@ export class AddNewParkingUseCase {
     @Inject(USER_REPOSITORY)
     private readonly userRepository: UserRepository,
     private readonly awardPointsUseCase: AwardPointsUseCase,
+    private readonly ensureNotMuted: EnsureNotMutedUseCase,
   ) {}
 
   async execute(
     request: AddNewParkingUseCaseRequest,
   ): Promise<AddNewParkingUseCaseResponse> {
+    // With photos, a muted person is refused as a whole (decided 2026-11-28): no parking added
+    // without its photos. Without photos, a mute does not block adding a parking.
+    if (request.photos.length > 0) {
+      await this.ensureNotMuted.execute(request.userId);
+    }
+
     const coordinates = CoordinatesVO.create(
       request.coordinates.latitude,
       request.coordinates.longitude,

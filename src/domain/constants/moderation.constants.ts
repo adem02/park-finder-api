@@ -10,6 +10,9 @@ export const MODERATION_ACTIONS = [
   'photo.restored',
   'parking.flagged',
   'parking.unflagged',
+  'user.warned',
+  'user.muted',
+  'sanction.lifted',
 ] as const;
 
 /** The GitHub workflow is not an app role: it is logged as this actor role. */

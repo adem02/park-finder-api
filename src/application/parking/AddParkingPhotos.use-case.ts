@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EnsureNotMutedUseCase } from '../sanction/EnsureNotMuted.use-case';
 import {
   PARKING_PHOTO_REPOSITORY,
   PARKING_REPOSITORY,
@@ -42,12 +43,15 @@ export class AddParkingPhotosUseCase {
     @Inject(STORAGE_SERVICE)
     private readonly storageService: StorageService,
     private readonly awardPointsUseCase: AwardPointsUseCase,
+    private readonly ensureNotMuted: EnsureNotMutedUseCase,
   ) {}
 
   async execute(
     request: AddParkingPhotosRequest,
   ): Promise<AddParkingPhotosResponse> {
     if (request.photos.length === 0) throw new NoPhotoProvidedException();
+    // A mute covers photos too: another way to speak (threat C2).
+    await this.ensureNotMuted.execute(request.userId);
 
     const parking = await this.parkingRepository.findById(request.parkingId);
     if (!parking) {

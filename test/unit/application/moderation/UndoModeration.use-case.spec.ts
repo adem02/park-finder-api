@@ -42,6 +42,7 @@ const setup = (
     find: jest.fn().mockResolvedValue(content),
     applyDecision: jest.fn(),
     undoDecision: jest.fn().mockResolvedValue(outcome),
+    findDecidedContentsOf: jest.fn(),
   } as jest.Mocked<ModeratedContentRepository>;
   const log: jest.Mocked<ModerationLog> = { append: jest.fn() };
   const transaction: jest.Mocked<TransactionRunner> = {

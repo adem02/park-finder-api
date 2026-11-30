@@ -4,6 +4,7 @@ import { ActorVO } from '../../../../src/domain/value-objects/Actor.vo';
 import { RoleVO } from '../../../../src/domain/value-objects/Role.vo';
 import { WorkflowOperatorVO } from '../../../../src/domain/value-objects/WorkflowOperator.vo';
 import { ModerationDecisionVO } from '../../../../src/domain/value-objects/ModerationDecision.vo';
+import { Sanction } from '../../../../src/domain/entities/Sanction';
 
 const AT = new Date('2026-11-30T10:00:00.000Z');
 const superAdmin = ActorVO.create('admin-1', RoleVO.create('super_admin'));
@@ -233,6 +234,70 @@ describe('ModerationEntry', () => {
         targetId: 'ph1',
         reason: 'Après vérification',
         metadata: { parkingId: 'p1', decidedBy: 'modo-1' },
+      });
+    });
+  });
+
+  describe('sanctionIssued and sanctionLifted', () => {
+    const moderator = ActorVO.create('modo-1', RoleVO.create('moderator'));
+    const admin = ActorVO.create('admin-1', RoleVO.create('admin'));
+    const mute = Sanction.mute({
+      id: 's-1',
+      userId: 'u-1',
+      issuer: moderator,
+      duration: '24h',
+      reason: 'Insultes',
+      at: AT,
+    });
+
+    it('should log a mute about the person, with the reason and its end', () => {
+      expect(
+        ModerationEntry.sanctionIssued({
+          id: 'e-1',
+          actor: moderator,
+          sanction: mute,
+        }),
+      ).toMatchObject({
+        action: 'user.muted',
+        targetType: 'user',
+        targetId: 'u-1',
+        reason: 'Insultes',
+        metadata: { sanctionId: 's-1', endsAt: '2026-12-01T10:00:00.000Z' },
+      });
+    });
+
+    it('should log a warning with no end', () => {
+      const warning = Sanction.warning({
+        id: 's-2',
+        userId: 'u-1',
+        issuer: moderator,
+        reason: 'Rappel',
+        at: AT,
+      });
+
+      expect(
+        ModerationEntry.sanctionIssued({
+          id: 'e-2',
+          actor: moderator,
+          sanction: warning,
+        }),
+      ).toMatchObject({ action: 'user.warned', metadata: { endsAt: 'none' } });
+    });
+
+    it('should log a lifting with who had issued the sanction', () => {
+      expect(
+        ModerationEntry.sanctionLifted({
+          id: 'e-3',
+          actor: admin,
+          sanction: mute,
+          reason: 'recours accepté',
+          at: AT,
+        }),
+      ).toMatchObject({
+        action: 'sanction.lifted',
+        targetId: 'u-1',
+        reason: 'recours accepté',
+        metadata: { sanctionId: 's-1', issuedBy: 'modo-1' },
       });
     });
   });

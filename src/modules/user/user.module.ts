@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { DrizzleSanctionRepository } from '../../infrastructure/orm/repositories/DrizzleSanction.repository';
+import { DrizzleModeratedContentRepository } from '../../infrastructure/orm/repositories/DrizzleModeratedContent.repository';
 import { DrizzleContentReportRepository } from '../../infrastructure/orm/repositories/DrizzleContentReport.repository';
 import { UserController } from './user.controller';
 import {
@@ -6,6 +8,8 @@ import {
   LEADERBOARD_REPOSITORY,
   PARKING_REPOSITORY,
   CONTENT_REPORT_REPOSITORY,
+  SANCTION_REPOSITORY,
+  MODERATED_CONTENT_REPOSITORY,
   USER_REPOSITORY,
 } from '../../common/constants/injection-tokens.constants';
 import { DrizzleUserRepository } from '../../infrastructure/orm/repositories/DrizzleUser.repository';
@@ -29,6 +33,11 @@ import { RefreshTokenCookie } from '../auth/RefreshTokenCookie';
     {
       provide: CONTENT_REPORT_REPOSITORY,
       useClass: DrizzleContentReportRepository,
+    },
+    { provide: SANCTION_REPOSITORY, useClass: DrizzleSanctionRepository },
+    {
+      provide: MODERATED_CONTENT_REPOSITORY,
+      useClass: DrizzleModeratedContentRepository,
     },
     GetUserProfileUseCase,
     GetLeaderboardUseCase,
