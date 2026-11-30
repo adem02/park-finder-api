@@ -27,3 +27,6 @@ export const MODERATION_TARGET_TYPES = [
 ] as const;
 
 export const MODERATION_REASON_MAX_LENGTH = 500;
+
+export const MODERATION_LOG_DEFAULT_LIMIT = 50;
+export const MODERATION_LOG_MAX_LIMIT = 100;

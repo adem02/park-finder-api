@@ -21,3 +21,4 @@ export * from './ContentReport.repository';
 export * from './ModeratedContent.repository';
 export * from './Sanction.repository';
 export * from './ModerationOverview.repository';
+export * from './ModerationLogReader.repository';

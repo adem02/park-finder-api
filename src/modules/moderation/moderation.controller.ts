@@ -1,3 +1,10 @@
+import { ListModerationLogUseCase } from '../../application/moderation/ListModerationLog.use-case';
+import { MODERATION_LOG_DEFAULT_LIMIT } from '../../domain/constants/moderation.constants';
+import {
+  decodeModerationLogCursor,
+  ModerationLogOutputDTO,
+  ModerationLogQueryDTO,
+} from './dto/ModerationLog.dto';
 import {
   BadRequestException,
   Body,
@@ -73,7 +80,37 @@ export class ModerationController {
     private readonly listUserSanctions: ListUserSanctionsUseCase,
     private readonly getParkingModeration: GetParkingModerationUseCase,
     private readonly listActiveMutes: ListActiveMutesUseCase,
+    private readonly listModerationLog: ListModerationLogUseCase,
   ) {}
+
+  @Get('log')
+  @RequirePermission('moderation_log.read')
+  @ApiOperation({
+    summary:
+      'The audit log, newest first: a moderator reads his own entries, an admin and a super-admin all',
+  })
+  @ApiOkResponse({ type: ModerationLogOutputDTO })
+  @ApiBadRequestResponse({ description: 'Invalid cursor or filter' })
+  @ApiForbiddenResponse({ description: 'Not in the team' })
+  async log(
+    @CurrentActor() actor: ActorVO,
+    @Query() query: ModerationLogQueryDTO,
+  ): Promise<ModerationLogOutputDTO> {
+    const cursor = query.cursor
+      ? decodeModerationLogCursor(query.cursor)
+      : null;
+    if (query.cursor && !cursor)
+      throw new BadRequestException('Invalid cursor');
+
+    return new ModerationLogOutputDTO(
+      await this.listModerationLog.execute({
+        actor,
+        filters: { person: query.person ?? null, action: query.action ?? null },
+        cursor,
+        limit: query.limit ?? MODERATION_LOG_DEFAULT_LIMIT,
+      }),
+    );
+  }
 
   @Get('reports')
   @RequirePermission('reports.review')
