@@ -12,7 +12,11 @@ import type {
   ReportQueueAccess,
   ReportQueueScope,
 } from '../types/content-report.types';
-import { DecisionAuthor, ModerationTarget } from '../types/moderation.types';
+import {
+  DecisionAuthor,
+  ModerationLogScope,
+  ModerationTarget,
+} from '../types/moderation.types';
 import type { RoleName } from '../types/role.types';
 import type {
   ContentViewer,
@@ -100,6 +104,22 @@ export class ModerationPolicy {
         (name) => access(name) === 'read_only',
       ),
     };
+  }
+
+  /**
+   * Who reads which log entries (moderation-domain.md): a moderator his own, an admin and a
+   * super-admin all of them.
+   */
+  static logScope(actor: ActorVO): ModerationLogScope {
+    return actor.role.outranks(RoleVO.create('moderator'))
+      ? { kind: 'all' }
+      : { kind: 'own', actorId: actor.userId };
+  }
+
+  /** logScope for one entry, by who wrote it: checked again on each entry before it leaves. */
+  static canReadLogEntry(actor: ActorVO, entryActor: string): boolean {
+    const scope = ModerationPolicy.logScope(actor);
+    return scope.kind === 'all' || scope.actorId === entryActor;
   }
 
   private static actOnRefusal(

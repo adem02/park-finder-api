@@ -193,6 +193,34 @@ describe('ModerationPolicy', () => {
     );
   });
 
+  describe('logScope (who reads which log entries)', () => {
+    it('should let a moderator read only his own entries', () => {
+      expect(ModerationPolicy.logScope(actor('moderator', 'modo'))).toEqual({
+        kind: 'own',
+        actorId: 'modo',
+      });
+    });
+
+    it.each<RoleName>(['admin', 'super_admin'])(
+      'should let a %s read every entry',
+      (role) => {
+        expect(ModerationPolicy.logScope(actor(role))).toEqual({ kind: 'all' });
+      },
+    );
+
+    it('should check one entry with the same rule', () => {
+      expect(
+        ModerationPolicy.canReadLogEntry(actor('moderator', 'modo'), 'modo'),
+      ).toBe(true);
+      expect(
+        ModerationPolicy.canReadLogEntry(actor('moderator', 'modo'), 'other'),
+      ).toBe(false);
+      expect(
+        ModerationPolicy.canReadLogEntry(actor('admin'), 'github:ahmed'),
+      ).toBe(true);
+    });
+  });
+
   describe('viewerOf (who sees hidden comments and photos)', () => {
     it('should show an anonymous reader visible content only', () => {
       expect(ModerationPolicy.viewerOf(null, 'comment')).toEqual({

@@ -6,6 +6,7 @@ import {
   SANCTION_REPOSITORY,
   USER_REPOSITORY,
   MODERATION_OVERVIEW_REPOSITORY,
+  MODERATION_LOG_READER,
 } from '../../common/constants/injection-tokens.constants';
 import { GetParkingModerationUseCase } from '../../application/moderation/GetParkingModeration.use-case';
 import { ListActiveMutesUseCase } from '../../application/sanction/ListActiveMutes.use-case';
@@ -22,6 +23,8 @@ import { DismissReportsUseCase } from '../../application/moderation/DismissRepor
 import { ListReportQueueUseCase } from '../../application/moderation/ListReportQueue.use-case';
 import { DrizzleContentReportRepository } from '../../infrastructure/orm/repositories/DrizzleContentReport.repository';
 import { DrizzleModerationLog } from '../../infrastructure/orm/repositories/DrizzleModerationLog.repository';
+import { ListModerationLogUseCase } from '../../application/moderation/ListModerationLog.use-case';
+import { DrizzleModerationLogReader } from '../../infrastructure/orm/repositories/DrizzleModerationLogReader.repository';
 import { ModerationController } from './moderation.controller';
 
 /** Team routes under /moderation. TRANSACTION_RUNNER and USER_ROLE_REPOSITORY come from CommonModule. */
@@ -52,6 +55,8 @@ import { ModerationController } from './moderation.controller';
     },
     GetParkingModerationUseCase,
     ListActiveMutesUseCase,
+    { provide: MODERATION_LOG_READER, useClass: DrizzleModerationLogReader },
+    ListModerationLogUseCase,
   ],
 })
 export class ModerationModule {}
