@@ -3,6 +3,7 @@ import { InvalidModerationReasonException } from '../../../../src/domain/excepti
 import { ActorVO } from '../../../../src/domain/value-objects/Actor.vo';
 import { RoleVO } from '../../../../src/domain/value-objects/Role.vo';
 import { WorkflowOperatorVO } from '../../../../src/domain/value-objects/WorkflowOperator.vo';
+import { ModerationDecisionVO } from '../../../../src/domain/value-objects/ModerationDecision.vo';
 
 const AT = new Date('2026-11-30T10:00:00.000Z');
 const superAdmin = ActorVO.create('admin-1', RoleVO.create('super_admin'));
@@ -144,6 +145,58 @@ describe('ModerationEntry', () => {
       });
 
       expect(entry.reason).toBeNull();
+    });
+  });
+
+  describe('contentHidden and contentRestored', () => {
+    const moderator = ActorVO.create('modo-1', RoleVO.create('moderator'));
+    const admin = ActorVO.create('admin-1', RoleVO.create('admin'));
+    const decision = ModerationDecisionVO.forContentItem({
+      actor: moderator,
+      reason: 'spam',
+      note: 'Pub pour un garage',
+      at: AT,
+    });
+
+    it('should log a hidden comment with the reason code, the note and the reports closed', () => {
+      const entry = ModerationEntry.contentHidden({
+        id: 'e-1',
+        actor: moderator,
+        target: { kind: 'comment', parkingId: 'p1', commentId: 'c1' },
+        decision,
+        closedReports: 2,
+      });
+
+      expect(entry).toMatchObject({
+        actor: 'modo-1',
+        actorRole: 'moderator',
+        action: 'comment.hidden',
+        targetType: 'comment',
+        targetId: 'c1',
+        reason: 'Pub pour un garage',
+        createdAt: AT,
+        metadata: { parkingId: 'p1', reasonCode: 'spam', closedReports: '2' },
+      });
+    });
+
+    it('should log a restored photo with who had hidden it', () => {
+      const entry = ModerationEntry.contentRestored({
+        id: 'e-2',
+        actor: admin,
+        target: { kind: 'photo', parkingId: 'p1', photoId: 'ph1' },
+        undone: decision,
+        reason: 'Après vérification',
+        at: AT,
+      });
+
+      expect(entry).toMatchObject({
+        actor: 'admin-1',
+        action: 'photo.restored',
+        targetType: 'photo',
+        targetId: 'ph1',
+        reason: 'Après vérification',
+        metadata: { parkingId: 'p1', hiddenBy: 'modo-1' },
+      });
     });
   });
 });

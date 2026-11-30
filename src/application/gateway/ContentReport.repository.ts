@@ -76,6 +76,16 @@ export interface ContentReportRepository {
   >;
 
   /**
+   * Closes every pending report on this target as handled ("actioned"): an action on a content
+   * settles all its reports (docs/moderation-domain.md, section 3). Returns how many were closed.
+   */
+  closePending(
+    target: ContentReportTarget,
+    handledBy: string,
+    at: Date,
+  ): Promise<number>;
+
+  /**
    * Dismisses those of these reports that are still pending and about this target, in one
    * conditional write. Returns the ids actually dismissed: empty when someone else got there first.
    */

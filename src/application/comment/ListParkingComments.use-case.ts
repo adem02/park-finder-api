@@ -6,6 +6,8 @@ import {
 import type { CommentRepository, ParkingRepository } from '../gateway';
 import { CommentCursor } from '../gateway/Comment.repository';
 import { ResourceNotFoundException } from '../../domain/exceptions/ResourceNotFound.exception';
+import { ModerationPolicy } from '../../domain/policies/ModerationPolicy';
+import { ResolveActorUseCase } from '../auth/ResolveActor.use-case';
 import { Comment } from '../../domain/entities/Comment';
 import {
   COMMENTS_PAGE_DEFAULT_LIMIT,
@@ -14,6 +16,8 @@ import {
 
 export interface ListParkingCommentsRequest {
   parkingId: string;
+  /** Who reads: their own hidden comments, or all hidden ones for the team, are included. */
+  viewerId?: string;
   cursor?: CommentCursor | null;
   limit?: number;
 }
@@ -30,6 +34,7 @@ export class ListParkingCommentsUseCase {
     private readonly parkingRepository: ParkingRepository,
     @Inject(COMMENT_REPOSITORY)
     private readonly commentRepository: CommentRepository,
+    private readonly resolveActor: ResolveActorUseCase,
   ) {}
 
   async execute(
@@ -45,10 +50,14 @@ export class ListParkingCommentsUseCase {
 
     const limit = this.normalizeLimit(request.limit);
 
+    const actor = request.viewerId
+      ? await this.resolveActor.execute({ userId: request.viewerId })
+      : null;
     const results = await this.commentRepository.findPageByParkingId(
       request.parkingId,
       request.cursor ?? null,
       limit + 1,
+      ModerationPolicy.viewerOf(actor, 'comment'),
     );
 
     const hasMore = results.length > limit;

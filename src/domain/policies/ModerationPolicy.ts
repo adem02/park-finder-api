@@ -14,6 +14,10 @@ import type {
 } from '../types/content-report.types';
 import { DecisionAuthor, ModerationTarget } from '../types/moderation.types';
 import type { RoleName } from '../types/role.types';
+import type {
+  ContentViewer,
+  ModeratableKind,
+} from '../types/content-moderation.types';
 import { MuteDuration } from '../types/sanction.types';
 import { ActorVO } from '../value-objects/Actor.vo';
 import { RoleVO } from '../value-objects/Role.vo';
@@ -43,6 +47,18 @@ export class ModerationPolicy {
 
   static assertCanUndo(actor: ActorVO, author: DecisionAuthor): void {
     ModerationPolicy.throwIf(ModerationPolicy.undoRefusal(actor, author));
+  }
+
+  /**
+   * Who reads comments or photos: hidden ones show to their author (the repository compares the
+   * id) and to whoever may hide that kind of content (the team). Anonymous: visible only.
+   */
+  static viewerOf(actor: ActorVO | null, kind: ModeratableKind): ContentViewer {
+    if (!actor) return { userId: null, seesHidden: false };
+    return {
+      userId: actor.userId,
+      seesHidden: actor.can(kind === 'comment' ? 'comment.hide' : 'photo.hide'),
+    };
   }
 
   /**

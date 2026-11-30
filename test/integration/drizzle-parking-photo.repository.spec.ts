@@ -17,6 +17,9 @@ import {
 import { resetDatabase } from './support/database/reset-database';
 import { TestDataFactory } from './support/factories/test-data.factory';
 
+/** A reader who sees everything visible (moderation filtering is tested in its own spec). */
+const EVERYONE = { userId: null, seesHidden: false };
+
 describe('DrizzleParkingPhotoRepository (integration)', () => {
   let testDb: TestDatabase;
   let factory: TestDataFactory;
@@ -70,7 +73,7 @@ describe('DrizzleParkingPhotoRepository (integration)', () => {
 
     expect(added).toBe(true);
     expect(await displayList(parking.id)).toEqual(['a', 'b']);
-    const photos = await repository.findByParkingId(parking.id);
+    const photos = await repository.findByParkingId(parking.id, EVERYONE);
     expect(photos.map((p) => [p.url, p.addedById, p.awardedPoints])).toEqual([
       ['a', user.id, 5],
       ['b', user.id, 5],
@@ -94,7 +97,9 @@ describe('DrizzleParkingPhotoRepository (integration)', () => {
 
     expect(added).toBe(false);
     expect(await displayList(parking.id)).toEqual(['a', 'b']);
-    expect(await repository.findByParkingId(parking.id)).toHaveLength(2);
+    expect(await repository.findByParkingId(parking.id, EVERYONE)).toHaveLength(
+      2,
+    );
   });
 
   it('never goes over the limit when two people add at the same time', async () => {
@@ -126,7 +131,7 @@ describe('DrizzleParkingPhotoRepository (integration)', () => {
       [photoOf(parking.id, user.id, 'a'), photoOf(parking.id, user.id, 'b')],
       3,
     );
-    const [first] = await repository.findByParkingId(parking.id);
+    const [first] = await repository.findByParkingId(parking.id, EVERYONE);
 
     await repository.remove(first);
 

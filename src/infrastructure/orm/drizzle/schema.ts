@@ -14,8 +14,9 @@ import {
   jsonb,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
-import { sql } from 'drizzle-orm';
+import { sql, type Column } from 'drizzle-orm';
 import { STORED_ROLES } from '../../../domain/constants/role.constants';
+import { CONTENT_STATUSES } from '../../../domain/constants/content-moderation.constants';
 import {
   CONTENT_ITEM_REPORT_REASONS,
   CONTENT_REPORT_STATUSES,
@@ -42,6 +43,48 @@ export const contentReportStatusEnum = pgEnum(
   'ContentReportStatus',
   CONTENT_REPORT_STATUSES,
 );
+export const contentStatusEnum = pgEnum('ContentStatus', CONTENT_STATUSES);
+
+/**
+ * Moderation state kept on each content (decisions.md A3): the decision that hid it, with the
+ * rank of its author at that moment (rule 10). All empty while the content is visible.
+ */
+const moderationColumns = () => ({
+  status: contentStatusEnum('status').notNull().default('visible'),
+  moderatedById: text('moderatedById').references(() => users.id, {
+    onDelete: 'set null',
+    onUpdate: 'cascade',
+  }),
+  moderatedByRole: roleEnum('moderatedByRole'),
+  moderatedAt: timestamp('moderatedAt', { withTimezone: true }),
+  moderationReason: contentReportReasonEnum('moderationReason'),
+  moderationNote: varchar('moderationNote', { length: 500 }),
+});
+
+/** Comments and photos are visible or hidden; a hidden one carries its decision, a visible one none. */
+const moderationChecks = (
+  table: string,
+  columns: Record<keyof ReturnType<typeof moderationColumns>, Column>,
+) => [
+  check(
+    `${table}_status_check`,
+    sql`${columns.status} IN ('visible', 'hidden')`,
+  ),
+  check(
+    `${table}_moderation_check`,
+    sql`(${columns.status} = 'hidden'
+          AND ${columns.moderatedByRole} IS NOT NULL
+          AND ${columns.moderatedAt} IS NOT NULL
+          AND ${columns.moderationReason} IS NOT NULL)
+        OR (${columns.status} = 'visible'
+          AND ${columns.moderatedById} IS NULL
+          AND ${columns.moderatedByRole} IS NULL
+          AND ${columns.moderatedAt} IS NULL
+          AND ${columns.moderationReason} IS NULL
+          AND ${columns.moderationNote} IS NULL)`,
+  ),
+];
+
 export const geoPoint = customType<{ data: string }>({
   dataType() {
     return 'geography(Point, 4326)';
@@ -132,10 +175,12 @@ export const parkingPhotos = pgTable(
     createdAt: timestamp('createdAt', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ...moderationColumns(),
   },
   (table) => [
     index('parking_photos_parkingId_idx').on(table.parkingId),
     unique('parking_photos_parkingId_url_key').on(table.parkingId, table.url),
+    ...moderationChecks('parking_photos', table),
   ],
 );
 
@@ -215,12 +260,14 @@ export const comments = pgTable(
     updatedAt: timestamp('updatedAt', { withTimezone: true }).$onUpdate(
       () => new Date(),
     ),
+    ...moderationColumns(),
   },
   (table) => [
     index('comments_parkingId_createdAt_idx').on(
       table.parkingId,
       table.createdAt.desc(),
     ),
+    ...moderationChecks('comments', table),
   ],
 );
 

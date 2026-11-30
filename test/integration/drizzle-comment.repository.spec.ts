@@ -7,6 +7,9 @@ import { resetDatabase } from './support/database/reset-database';
 import { TestDataFactory } from './support/factories/test-data.factory';
 import type { CommentRow } from './support/builders/comment.builder';
 
+/** A reader who sees everything visible (moderation filtering is tested in its own spec). */
+const EVERYONE = { userId: null, seesHidden: false };
+
 describe('DrizzleCommentRepository (integration)', () => {
   let testDb: TestDatabase;
   let factory: TestDataFactory;
@@ -49,7 +52,11 @@ describe('DrizzleCommentRepository (integration)', () => {
       const parking = await factory.parking().create();
       await createSequentialComments(parking.id, 3);
 
-      const comments = await repository.findRecentByParkingId(parking.id, 2);
+      const comments = await repository.findRecentByParkingId(
+        parking.id,
+        2,
+        EVERYONE,
+      );
 
       expect(comments.map((comment) => comment.content)).toEqual([
         'comment-2',
@@ -62,7 +69,11 @@ describe('DrizzleCommentRepository (integration)', () => {
       const otherParking = await factory.parking().create();
       await factory.comment().forParking(otherParking.id).create();
 
-      const comments = await repository.findRecentByParkingId(parking.id, 10);
+      const comments = await repository.findRecentByParkingId(
+        parking.id,
+        10,
+        EVERYONE,
+      );
 
       expect(comments).toEqual([]);
     });
@@ -77,6 +88,7 @@ describe('DrizzleCommentRepository (integration)', () => {
         parking.id,
         null,
         2,
+        EVERYONE,
       );
       expect(firstPage.map((comment) => comment.content)).toEqual([
         'comment-2',
@@ -88,6 +100,7 @@ describe('DrizzleCommentRepository (integration)', () => {
         parking.id,
         { createdAt: lastOfFirstPage.createdAt, id: lastOfFirstPage.id },
         2,
+        EVERYONE,
       );
       expect(secondPage.map((comment) => comment.content)).toEqual([
         'comment-0',

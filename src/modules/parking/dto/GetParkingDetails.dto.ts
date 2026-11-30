@@ -60,6 +60,14 @@ export class ParkingPhotoItemResponseDto {
 
   @ApiProperty({ description: 'True if the requesting user posted this photo' })
   isMine!: boolean;
+
+  @ApiProperty({
+    nullable: true,
+    description:
+      'Hidden by the team: { reason, note }, only for its author and the team. Null when visible.',
+    example: null,
+  })
+  moderation!: { reason: string; note: string | null } | null;
 }
 
 export class GetParkingDetailsOutputDTO {

@@ -269,12 +269,14 @@ export class ParkingController {
   @ApiResponse({ status: 404, description: 'Parking not found' })
   async listComments(
     @Param('id') id: string,
+    @GetUser() user: DecodedToken,
     @Query() query: ListParkingCommentsQueryDto,
   ) {
     const cursor = query.cursor ? decodeCommentCursor(query.cursor) : null;
 
     const response = await this.listParkingCommentsUseCase.execute({
       parkingId: id,
+      viewerId: user.userId,
       cursor,
       limit: query.limit,
     });

@@ -1,7 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, or, sql, type SQL } from 'drizzle-orm';
 import { ParkingPhotoRepository } from '../../../application/gateway/ParkingPhoto.repository';
-import { ParkingPhotoRecord } from '../../../domain/types/parking-photo.types';
+import type {
+  ParkingPhotoRecord,
+  ParkingPhotoView,
+} from '../../../domain/types/parking-photo.types';
+import type { ContentViewer } from '../../../domain/types/content-moderation.types';
+import { ModerationDecisionMapper } from '../mapper/ModerationDecision.mapper';
 import { DrizzleService } from '../drizzle/Drizzle.service';
 import { parkingPhotos, parkings } from '../drizzle/schema';
 
@@ -9,30 +14,55 @@ import { parkingPhotos, parkings } from '../drizzle/schema';
  * The photo ledger and the parking's display list (`parkings.photos`) change together, in one
  * transaction: readers keep using the list, the ledger knows who posted what.
  */
+type PhotoRow = typeof parkingPhotos.$inferSelect;
+
+const toView = (row: PhotoRow): ParkingPhotoView => ({
+  id: row.id,
+  parkingId: row.parkingId,
+  url: row.url,
+  addedById: row.addedById,
+  awardedPoints: row.awardedPoints,
+  createdAt: row.createdAt,
+  moderation: ModerationDecisionMapper.toDomain(row),
+});
+
+/** Hidden photos: only for their author and for the team (docs/moderation-domain.md, section 3). */
+const visibleTo = (viewer: ContentViewer): SQL | undefined => {
+  if (viewer.seesHidden) return undefined;
+  const visible = eq(parkingPhotos.status, 'visible');
+  return viewer.userId
+    ? or(visible, eq(parkingPhotos.addedById, viewer.userId))
+    : visible;
+};
+
 @Injectable()
 export class DrizzleParkingPhotoRepository implements ParkingPhotoRepository {
   constructor(private readonly drizzleService: DrizzleService) {}
 
-  async findByParkingId(parkingId: string): Promise<ParkingPhotoRecord[]> {
+  async findByParkingId(
+    parkingId: string,
+    viewer: ContentViewer,
+  ): Promise<ParkingPhotoView[]> {
     const rows = await this.drizzleService.db
       .select({ photo: parkingPhotos })
       .from(parkingPhotos)
       .innerJoin(parkings, eq(parkings.id, parkingPhotos.parkingId))
-      .where(eq(parkingPhotos.parkingId, parkingId))
+      .where(and(eq(parkingPhotos.parkingId, parkingId), visibleTo(viewer)))
+      // A hidden photo is out of the display list (array_position is null): it comes last.
       .orderBy(
-        sql`array_position(${parkings.photos}, ${parkingPhotos.url})`,
+        sql`array_position(${parkings.photos}, ${parkingPhotos.url}) NULLS LAST`,
         parkingPhotos.createdAt,
       );
-    return rows.map((row) => row.photo);
+    return rows.map((row) => toView(row.photo));
   }
 
-  async findById(id: string): Promise<ParkingPhotoRecord | null> {
+  async findById(id: string): Promise<ParkingPhotoView | null> {
     const [row] = await this.drizzleService.db
       .select()
       .from(parkingPhotos)
       .where(eq(parkingPhotos.id, id))
       .limit(1);
-    return row ?? null;
+    return row ? toView(row) : null;
   }
 
   async add(
