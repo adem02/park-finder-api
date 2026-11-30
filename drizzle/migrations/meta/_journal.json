@@ -57,6 +57,13 @@
       "when": 1795985214476,
       "tag": "0007_seed_system_account",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795999746684,
+      "tag": "0008_add_content_moderation",
+      "breakpoints": true
     }
   ]
 }

@@ -192,4 +192,32 @@ describe('ModerationPolicy', () => {
       },
     );
   });
+
+  describe('viewerOf (who sees hidden comments and photos)', () => {
+    it('should show an anonymous reader visible content only', () => {
+      expect(ModerationPolicy.viewerOf(null, 'comment')).toEqual({
+        userId: null,
+        seesHidden: false,
+      });
+    });
+
+    it('should let a plain user see only their own hidden content (by id)', () => {
+      expect(ModerationPolicy.viewerOf(actor('user', 'u-1'), 'photo')).toEqual({
+        userId: 'u-1',
+        seesHidden: false,
+      });
+    });
+
+    it.each(['moderator', 'admin', 'super_admin'] as const)(
+      'should let a %s see every hidden comment and photo',
+      (role) => {
+        expect(
+          ModerationPolicy.viewerOf(actor(role), 'comment').seesHidden,
+        ).toBe(true);
+        expect(ModerationPolicy.viewerOf(actor(role), 'photo').seesHidden).toBe(
+          true,
+        );
+      },
+    );
+  });
 });

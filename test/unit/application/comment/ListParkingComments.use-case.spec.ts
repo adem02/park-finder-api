@@ -6,6 +6,9 @@ import { Comment } from '../../../../src/domain/entities/Comment';
 import { PointsBalanceVO } from '../../../../src/domain/value-objects/PointsBalance.vo';
 import { CoordinatesVO } from '../../../../src/domain/value-objects/Coordinates.vo';
 import type { ParkingRepository } from '../../../../src/application/gateway/Parking.repository';
+import { ActorVO } from '../../../../src/domain/value-objects/Actor.vo';
+import { RoleVO } from '../../../../src/domain/value-objects/Role.vo';
+import { ResolveActorUseCase } from '../../../../src/application/auth/ResolveActor.use-case';
 import type { CommentRepository } from '../../../../src/application/gateway/Comment.repository';
 
 const makeUser = (id = 'user-1', username = 'johndoe') =>
@@ -68,12 +71,21 @@ const makeUseCase = (
 ) => {
   const parkingRepository = makeParkingRepository(overrides.parking);
   const commentRepository = makeCommentRepository(overrides.comment);
+  const resolveActor = {
+    execute: jest
+      .fn()
+      .mockResolvedValue(ActorVO.create('viewer-1', RoleVO.create(null))),
+  } as unknown as ResolveActorUseCase;
   const useCase = new ListParkingCommentsUseCase(
     parkingRepository,
     commentRepository,
+    resolveActor,
   );
-  return { useCase, parkingRepository, commentRepository };
+  return { useCase, parkingRepository, commentRepository, resolveActor };
 };
+
+/** No viewerId: nobody is resolved, hidden comments stay out. */
+const ANONYMOUS = { userId: null, seesHidden: false };
 
 describe('ListParkingCommentsUseCase', () => {
   describe('execute', () => {
@@ -96,6 +108,7 @@ describe('ListParkingCommentsUseCase', () => {
         'parking-1',
         null,
         21,
+        ANONYMOUS,
       );
     });
 
@@ -108,6 +121,21 @@ describe('ListParkingCommentsUseCase', () => {
         'parking-1',
         null,
         51,
+        ANONYMOUS,
+      );
+    });
+
+    it('should read as the viewer when one is given (their own hidden comments included)', async () => {
+      const { useCase, commentRepository, resolveActor } = makeUseCase();
+
+      await useCase.execute({ parkingId: 'parking-1', viewerId: 'viewer-1' });
+
+      expect(resolveActor.execute).toHaveBeenCalledWith({ userId: 'viewer-1' });
+      expect(commentRepository.findPageByParkingId).toHaveBeenCalledWith(
+        'parking-1',
+        null,
+        21,
+        { userId: 'viewer-1', seesHidden: false },
       );
     });
 
@@ -121,6 +149,7 @@ describe('ListParkingCommentsUseCase', () => {
         'parking-1',
         cursor,
         6,
+        ANONYMOUS,
       );
     });
 

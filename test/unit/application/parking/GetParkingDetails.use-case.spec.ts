@@ -12,6 +12,9 @@ import type { AvailabilityRepository } from '../../../../src/application/gateway
 import type { VoteRepository } from '../../../../src/application/gateway/Vote.repository';
 import type { CommentRepository } from '../../../../src/application/gateway/Comment.repository';
 import type { ParkingPhotoRepository } from '../../../../src/application/gateway/ParkingPhoto.repository';
+import { ActorVO } from '../../../../src/domain/value-objects/Actor.vo';
+import { RoleVO } from '../../../../src/domain/value-objects/Role.vo';
+import { ResolveActorUseCase } from '../../../../src/application/auth/ResolveActor.use-case';
 import { Comment } from '../../../../src/domain/entities/Comment';
 
 const makeUser = (id = 'user-1', username = 'johndoe') =>
@@ -127,12 +130,18 @@ const makeUseCase = (
     remove: jest.fn(),
     ...overrides.photos,
   } as jest.Mocked<ParkingPhotoRepository>;
+  const resolveActor = {
+    execute: jest
+      .fn()
+      .mockResolvedValue(ActorVO.create('user-1', RoleVO.create(null))),
+  } as unknown as ResolveActorUseCase;
   const useCase = new GetParkingDetailsUseCase(
     parkingRepository,
     availabilityRepository,
     voteRepository,
     commentRepository,
     parkingPhotoRepository,
+    resolveActor,
   );
   return {
     useCase,
@@ -263,6 +272,7 @@ describe('GetParkingDetailsUseCase', () => {
       expect(commentRepository.findRecentByParkingId).toHaveBeenCalledWith(
         'parking-1',
         3,
+        expect.objectContaining({ seesHidden: false }),
       );
       expect(result.recentComments).toBe(comments);
     });
@@ -278,6 +288,7 @@ describe('GetParkingDetailsUseCase', () => {
               addedById: 'user-1',
               awardedPoints: 5,
               createdAt: new Date(),
+              moderation: null,
             },
             {
               id: 'ph-2',
@@ -286,6 +297,7 @@ describe('GetParkingDetailsUseCase', () => {
               addedById: 'other',
               awardedPoints: 5,
               createdAt: new Date(),
+              moderation: null,
             },
           ]),
         },
@@ -297,8 +309,8 @@ describe('GetParkingDetailsUseCase', () => {
       });
 
       expect(response.photoItems).toEqual([
-        { id: 'ph-1', url: 'https://a.jpg', isMine: true },
-        { id: 'ph-2', url: 'https://b.jpg', isMine: false },
+        { id: 'ph-1', url: 'https://a.jpg', isMine: true, moderation: null },
+        { id: 'ph-2', url: 'https://b.jpg', isMine: false, moderation: null },
       ]);
     });
   });

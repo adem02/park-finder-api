@@ -4,6 +4,10 @@ export const MODERATION_ACTIONS = [
   'super_admin.granted',
   'super_admin.revoked',
   'reports.dismissed',
+  'comment.hidden',
+  'comment.restored',
+  'photo.hidden',
+  'photo.restored',
 ] as const;
 
 /** The GitHub workflow is not an app role: it is logged as this actor role. */

@@ -230,18 +230,38 @@ export class DrizzleContentReportRepository implements ContentReportRepository {
           inArray(contentReports.id, [...reportIds]),
           // The conditional write: a report someone else already handled is left alone.
           eq(contentReports.status, 'pending'),
-          eq(contentReports.parkingId, target.parkingId),
-          target.kind === 'comment'
-            ? eq(contentReports.commentId, target.commentId)
-            : isNull(contentReports.commentId),
-          target.kind === 'photo'
-            ? eq(contentReports.photoId, target.photoId)
-            : isNull(contentReports.photoId),
+          this.isAbout(target),
         ),
       )
       .returning({ id: contentReports.id });
 
     return dismissed.map(({ id }) => id);
+  }
+
+  async closePending(
+    target: ContentReportTarget,
+    handledBy: string,
+    at: Date,
+  ): Promise<number> {
+    const closed = await this.drizzleService.db
+      .update(contentReports)
+      .set({ status: 'actioned', handledById: handledBy, handledAt: at })
+      .where(and(eq(contentReports.status, 'pending'), this.isAbout(target)))
+      .returning({ id: contentReports.id });
+    return closed.length;
+  }
+
+  /** The reports about exactly this target (a parking's reports are not its comments'). */
+  private isAbout(target: ContentReportTarget): SQL | undefined {
+    return and(
+      eq(contentReports.parkingId, target.parkingId),
+      target.kind === 'comment'
+        ? eq(contentReports.commentId, target.commentId)
+        : isNull(contentReports.commentId),
+      target.kind === 'photo'
+        ? eq(contentReports.photoId, target.photoId)
+        : isNull(contentReports.photoId),
+    );
   }
 
   /** One row per content with pending reports: its author and its oldest pending report. */

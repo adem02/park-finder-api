@@ -18,3 +18,4 @@ export * from './UserRole.repository';
 export * from './TransactionRunner';
 export * from './ModerationLog.repository';
 export * from './ContentReport.repository';
+export * from './ModeratedContent.repository';

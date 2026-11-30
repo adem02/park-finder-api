@@ -2,9 +2,12 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
+  Param,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
@@ -20,6 +23,12 @@ import {
 } from '@nestjs/swagger';
 import { DismissReportsUseCase } from '../../application/moderation/DismissReports.use-case';
 import { ListReportQueueUseCase } from '../../application/moderation/ListReportQueue.use-case';
+import { HideContentUseCase } from '../../application/moderation/HideContent.use-case';
+import { RestoreContentUseCase } from '../../application/moderation/RestoreContent.use-case';
+import {
+  HideContentInputDTO,
+  RestoreContentInputDTO,
+} from './dto/HideContent.dto';
 import { REPORT_QUEUE_DEFAULT_LIMIT } from '../../domain/constants/content-report.constants';
 import { ActorVO } from '../../domain/value-objects/Actor.vo';
 import { CurrentActor } from '../auth/decorators/current-actor.decorator';
@@ -39,6 +48,8 @@ export class ModerationController {
   constructor(
     private readonly listReportQueue: ListReportQueueUseCase,
     private readonly dismissReports: DismissReportsUseCase,
+    private readonly hideContent: HideContentUseCase,
+    private readonly restoreContent: RestoreContentUseCase,
   ) {}
 
   @Get('reports')
@@ -89,6 +100,111 @@ export class ModerationController {
     await this.dismissReports.execute({
       actor,
       reportIds: body.reportIds,
+      reason: body.reason,
+    });
+  }
+
+  @Put('comments/:commentId/hidden')
+  @RequirePermission('comment.hide')
+  @HttpCode(204)
+  @ApiOperation({
+    summary:
+      'Hide a comment (idempotent): closes its pending reports, the author sees the reason',
+  })
+  @ApiNoContentResponse()
+  @ApiBadRequestResponse({
+    description: 'Reason not allowed, or "other" without a note',
+  })
+  @ApiForbiddenResponse({
+    description: 'Missing permission, rank, or own content',
+  })
+  @ApiNotFoundResponse()
+  async hideComment(
+    @CurrentActor() actor: ActorVO,
+    @Param('commentId') commentId: string,
+    @Body() body: HideContentInputDTO,
+  ): Promise<void> {
+    await this.hideContent.execute({
+      actor,
+      target: { kind: 'comment', commentId },
+      reason: body.reason,
+      note: body.note,
+    });
+  }
+
+  @Delete('comments/:commentId/hidden')
+  @RequirePermission('comment.restore')
+  @HttpCode(204)
+  @ApiOperation({
+    summary:
+      'Show a hidden comment again (idempotent): the decision’s author, or a higher rank than theirs',
+  })
+  @ApiNoContentResponse()
+  @ApiForbiddenResponse({
+    description: 'Missing permission, or decision of an equal or higher rank',
+  })
+  @ApiNotFoundResponse()
+  async restoreComment(
+    @CurrentActor() actor: ActorVO,
+    @Param('commentId') commentId: string,
+    @Body() body: RestoreContentInputDTO,
+  ): Promise<void> {
+    await this.restoreContent.execute({
+      actor,
+      target: { kind: 'comment', commentId },
+      reason: body.reason,
+    });
+  }
+
+  @Put('photos/:photoId/hidden')
+  @RequirePermission('photo.hide')
+  @HttpCode(204)
+  @ApiOperation({
+    summary:
+      'Hide a photo (idempotent): it leaves the parking, its pending reports close',
+  })
+  @ApiNoContentResponse()
+  @ApiBadRequestResponse({
+    description: 'Reason not allowed, or "other" without a note',
+  })
+  @ApiForbiddenResponse({
+    description: 'Missing permission, rank, or own content',
+  })
+  @ApiNotFoundResponse()
+  async hidePhoto(
+    @CurrentActor() actor: ActorVO,
+    @Param('photoId') photoId: string,
+    @Body() body: HideContentInputDTO,
+  ): Promise<void> {
+    await this.hideContent.execute({
+      actor,
+      target: { kind: 'photo', photoId },
+      reason: body.reason,
+      note: body.note,
+    });
+  }
+
+  @Delete('photos/:photoId/hidden')
+  @RequirePermission('photo.restore')
+  @HttpCode(204)
+  @ApiOperation({
+    summary:
+      'Show a hidden photo again (idempotent), if the parking shows fewer than 3',
+  })
+  @ApiNoContentResponse()
+  @ApiForbiddenResponse({
+    description: 'Missing permission, or decision of an equal or higher rank',
+  })
+  @ApiNotFoundResponse()
+  @ApiConflictResponse({ description: 'The parking already shows 3 photos' })
+  async restorePhoto(
+    @CurrentActor() actor: ActorVO,
+    @Param('photoId') photoId: string,
+    @Body() body: RestoreContentInputDTO,
+  ): Promise<void> {
+    await this.restoreContent.execute({
+      actor,
+      target: { kind: 'photo', photoId },
       reason: body.reason,
     });
   }

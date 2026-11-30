@@ -40,6 +40,7 @@ const setup = (before: VoteRow[], after: VoteRow[]) => {
     countPendingContents: jest.fn(),
     findTargetsOf: jest.fn(),
     dismiss: jest.fn(),
+    closePending: jest.fn(),
   };
   const transaction: jest.Mocked<TransactionRunner> = {
     run: jest.fn(async (work: () => Promise<unknown>) => {

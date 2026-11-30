@@ -10,6 +10,7 @@ import {
   ModerationTargetType,
 } from '../types/moderation.types';
 import type { ContentReportTarget } from '../types/content-report.types';
+import type { ModerationDecisionVO } from '../value-objects/ModerationDecision.vo';
 import { RoleName } from '../types/role.types';
 import { ActorVO } from '../value-objects/Actor.vo';
 import { WorkflowOperatorVO } from '../value-objects/WorkflowOperator.vo';
@@ -79,6 +80,69 @@ export class ModerationEntry {
         reportIds: reportIds.join(','),
         count: String(reportIds.length),
       },
+    );
+  }
+
+  /**
+   * A comment or a photo hidden. Keeps the reason code and the note, how many pending reports the
+   * decision closed, never a copy of the content.
+   */
+  static contentHidden({
+    id,
+    actor,
+    target,
+    decision,
+    closedReports,
+  }: {
+    id: string;
+    actor: ActorVO;
+    target: Extract<ContentReportTarget, { kind: 'comment' | 'photo' }>;
+    decision: ModerationDecisionVO;
+    closedReports: number;
+  }): ModerationEntry {
+    return new ModerationEntry(
+      id,
+      actor.userId,
+      actor.role.name,
+      target.kind === 'comment' ? 'comment.hidden' : 'photo.hidden',
+      target.kind,
+      ModerationEntry.targetIdOf(target),
+      decision.note,
+      decision.decidedAt,
+      {
+        parkingId: target.parkingId,
+        reasonCode: decision.reason,
+        closedReports: String(closedReports),
+      },
+    );
+  }
+
+  /** A hidden comment or photo shown again; keeps who had hidden it. */
+  static contentRestored({
+    id,
+    actor,
+    target,
+    undone,
+    reason,
+    at,
+  }: {
+    id: string;
+    actor: ActorVO;
+    target: Extract<ContentReportTarget, { kind: 'comment' | 'photo' }>;
+    undone: ModerationDecisionVO;
+    reason?: string;
+    at: Date;
+  }): ModerationEntry {
+    return new ModerationEntry(
+      id,
+      actor.userId,
+      actor.role.name,
+      target.kind === 'comment' ? 'comment.restored' : 'photo.restored',
+      target.kind,
+      ModerationEntry.targetIdOf(target),
+      ModerationEntry.normalizeReason(reason),
+      at,
+      { parkingId: target.parkingId, hiddenBy: undone.decidedBy },
     );
   }
 
