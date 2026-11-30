@@ -19,6 +19,7 @@ import { UserModule } from './modules/user/user.module';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { HealthModule } from './modules/health/health.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { ModerationModule } from './modules/moderation/moderation.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { AdminModule } from './modules/admin/admin.module';
     CommonModule,
     HealthModule,
     AdminModule,
+    ModerationModule,
     ConfigModule.forRoot({
       isGlobal: true,
       validate: validateEnv,

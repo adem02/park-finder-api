@@ -120,4 +120,76 @@ describe('ModerationPolicy', () => {
       },
     );
   });
+
+  describe('queueAccess (who sees a reported content in their queue)', () => {
+    // [actor, author, expected]: strictly lower rank only; a super-admin sees a super-admin's
+    // content read-only (nobody outranks them); a peer's or a higher rank's goes up the ladder.
+    it.each<[RoleName, RoleName, 'actionable' | 'read_only' | null]>([
+      ['user', 'user', null],
+      ['moderator', 'user', 'actionable'],
+      ['moderator', 'moderator', null],
+      ['moderator', 'admin', null],
+      ['moderator', 'super_admin', null],
+      ['admin', 'user', 'actionable'],
+      ['admin', 'moderator', 'actionable'],
+      ['admin', 'admin', null],
+      ['admin', 'super_admin', null],
+      ['super_admin', 'user', 'actionable'],
+      ['super_admin', 'moderator', 'actionable'],
+      ['super_admin', 'admin', 'actionable'],
+      ['super_admin', 'super_admin', 'read_only'],
+    ])('%s, content by a %s: %s', (actorRole, authorRole, expected) => {
+      expect(
+        ModerationPolicy.queueAccess(actor(actorRole), target(authorRole)),
+      ).toBe(expected);
+    });
+
+    it('should never make one’s own content actionable', () => {
+      expect(
+        ModerationPolicy.queueAccess(
+          actor('moderator', 'me'),
+          target('user', 'me'),
+        ),
+      ).toBeNull();
+      expect(
+        ModerationPolicy.queueAccess(
+          actor('super_admin', 'me'),
+          target('super_admin', 'me'),
+        ),
+      ).toBe('read_only');
+    });
+  });
+
+  describe('queueScope (the same rule as a filter on the author’s role)', () => {
+    it.each<[RoleName, RoleName[], RoleName[]]>([
+      ['user', [], []],
+      ['moderator', ['user'], []],
+      ['admin', ['user', 'moderator'], []],
+      ['super_admin', ['user', 'moderator', 'admin'], ['super_admin']],
+    ])('%s: actionable %j, read-only %j', (role, actionable, readOnly) => {
+      expect(ModerationPolicy.queueScope(actor(role))).toEqual({
+        actionableAuthorRoles: actionable,
+        readOnlyAuthorRoles: readOnly,
+      });
+    });
+
+    it.each(ROLES)(
+      'should agree with queueAccess for a %s, author by author',
+      (actorRole) => {
+        const scope = ModerationPolicy.queueScope(actor(actorRole));
+        for (const authorRole of ROLES) {
+          const access = ModerationPolicy.queueAccess(
+            actor(actorRole),
+            target(authorRole),
+          );
+          expect(scope.actionableAuthorRoles.includes(authorRole)).toBe(
+            access === 'actionable',
+          );
+          expect(scope.readOnlyAuthorRoles.includes(authorRole)).toBe(
+            access === 'read_only',
+          );
+        }
+      },
+    );
+  });
 });

@@ -102,4 +102,48 @@ describe('ModerationEntry', () => {
   it('should keep no metadata for a team action', () => {
     expect(appointed().metadata).toBeNull();
   });
+
+  describe('reportsDismissed', () => {
+    const moderator = ActorVO.create('modo-1', RoleVO.create('moderator'));
+
+    it.each([
+      [{ kind: 'parking', parkingId: 'p1' }, 'parking', 'p1'],
+      [{ kind: 'comment', parkingId: 'p1', commentId: 'c1' }, 'comment', 'c1'],
+      [{ kind: 'photo', parkingId: 'p1', photoId: 'ph1' }, 'photo', 'ph1'],
+    ] as const)(
+      'should be about the content (%o), never a copy of it',
+      (target, targetType, targetId) => {
+        const entry = ModerationEntry.reportsDismissed({
+          id: 'entry-1',
+          actor: moderator,
+          target,
+          reportIds: ['r1', 'r2'],
+          reason: '  Rien d’anormal  ',
+          at: AT,
+        });
+
+        expect(entry).toMatchObject({
+          actor: 'modo-1',
+          actorRole: 'moderator',
+          action: 'reports.dismissed',
+          targetType,
+          targetId,
+          reason: 'Rien d’anormal',
+          metadata: { parkingId: 'p1', reportIds: 'r1,r2', count: '2' },
+        });
+      },
+    );
+
+    it('should keep no reason when none is given', () => {
+      const entry = ModerationEntry.reportsDismissed({
+        id: 'entry-1',
+        actor: moderator,
+        target: { kind: 'parking', parkingId: 'p1' },
+        reportIds: ['r1'],
+        at: AT,
+      });
+
+      expect(entry.reason).toBeNull();
+    });
+  });
 });
