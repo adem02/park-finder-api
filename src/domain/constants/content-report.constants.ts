@@ -26,3 +26,10 @@ export const CONTENT_REPORT_STATUSES = [
   'dismissed',
   'actioned',
 ] as const;
+
+/** The moderation queue: contents per page. */
+export const REPORT_QUEUE_DEFAULT_LIMIT = 20;
+export const REPORT_QUEUE_MAX_LIMIT = 50;
+
+/** One decision covers at most this many reports (the ones the moderator saw on one content). */
+export const DISMISS_MAX_REPORTS = 50;

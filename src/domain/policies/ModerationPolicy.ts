@@ -7,9 +7,18 @@ import { CannotUndoDecisionException } from '../exceptions/CannotUndoDecision.ex
 import { DomainException } from '../exceptions/Domain.exception';
 import { InsufficientRankException } from '../exceptions/InsufficientRank.exception';
 import { MuteDurationNotAllowedException } from '../exceptions/MuteDurationNotAllowed.exception';
+import { ROLE_RANK } from '../constants/role.constants';
+import type {
+  ReportQueueAccess,
+  ReportQueueScope,
+} from '../types/content-report.types';
 import { DecisionAuthor, ModerationTarget } from '../types/moderation.types';
+import type { RoleName } from '../types/role.types';
 import { MuteDuration } from '../types/sanction.types';
 import { ActorVO } from '../value-objects/Actor.vo';
+import { RoleVO } from '../value-objects/Role.vo';
+
+const ALL_ROLES = Object.keys(ROLE_RANK) as RoleName[];
 
 export class ModerationPolicy {
   static canActOn(actor: ActorVO, target: ModerationTarget): boolean {
@@ -34,6 +43,47 @@ export class ModerationPolicy {
 
   static assertCanUndo(actor: ActorVO, author: DecisionAuthor): void {
     ModerationPolicy.throwIf(ModerationPolicy.undoRefusal(actor, author));
+  }
+
+  /**
+   * How a reported content shows in the actor's queue, given its author: `actionable` when the
+   * actor may act on the author (rule 2), `read_only` for a super-admin's content seen by a
+   * super-admin (nobody outranks them, own content included), null when it is not in their queue
+   * (their own content, a peer's, or a higher rank's: it goes up to the rank above).
+   */
+  static queueAccess(
+    actor: ActorVO,
+    author: ModerationTarget,
+  ): ReportQueueAccess | null {
+    if (ModerationPolicy.canActOn(actor, author)) return 'actionable';
+    if (
+      actor.role.name === 'super_admin' &&
+      author.role.name === 'super_admin'
+    ) {
+      return 'read_only';
+    }
+    return null;
+  }
+
+  /**
+   * queueAccess as a filter on the author's role, for the repository: the same rule, without a
+   * given author. Self needs no special case: one's own rank is never outranked, and a
+   * super-admin's own content is read-only like any super-admin's.
+   */
+  static queueScope(actor: ActorVO): ReportQueueScope {
+    const access = (name: RoleName) =>
+      ModerationPolicy.queueAccess(actor, {
+        userId: '',
+        role: RoleVO.create(name === 'user' ? null : name),
+      });
+    return {
+      actionableAuthorRoles: ALL_ROLES.filter(
+        (name) => access(name) === 'actionable',
+      ),
+      readOnlyAuthorRoles: ALL_ROLES.filter(
+        (name) => access(name) === 'read_only',
+      ),
+    };
   }
 
   private static actOnRefusal(

@@ -58,6 +58,10 @@ const setup = (
   } as unknown as jest.Mocked<ParkingPhotoRepository>;
   const reports: jest.Mocked<ContentReportRepository> = {
     file: jest.fn().mockResolvedValue(options.fileResult ?? true),
+    findQueue: jest.fn(),
+    countPendingContents: jest.fn(),
+    findTargetsOf: jest.fn(),
+    dismiss: jest.fn(),
   };
   const useCase = new ReportContentUseCase(parkings, comments, photos, reports);
   return { useCase, parkings, comments, photos, reports };

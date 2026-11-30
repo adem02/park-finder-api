@@ -11,6 +11,7 @@ import type { UserRepository } from '../../../../src/application/gateway/User.re
 import type { BadgeRepository } from '../../../../src/application/gateway/Badge.repository';
 import type { LeaderboardRepository } from '../../../../src/application/gateway/Leaderboard.repository';
 import type { ParkingRepository } from '../../../../src/application/gateway/Parking.repository';
+import type { ContentReportRepository } from '../../../../src/application/gateway/ContentReport.repository';
 import type { UserStats } from '../../../../src/domain/types/user.types';
 import type { ParkingWithScore } from '../../../../src/domain/types/parking.types';
 import { ResolveActorUseCase } from '../../../../src/application/auth/ResolveActor.use-case';
@@ -117,6 +118,9 @@ const makeUseCase = (
     overrides.leaderboard,
   );
   const parkingRepository = makeParkingRepository(overrides.parking);
+  const contentReportRepository = {
+    countPendingContents: jest.fn().mockResolvedValue(3),
+  } as unknown as jest.Mocked<ContentReportRepository>;
   const resolveActor = {
     execute: jest
       .fn()
@@ -130,11 +134,13 @@ const makeUseCase = (
     badgeRepository,
     leaderboardRepository,
     parkingRepository,
+    contentReportRepository,
     resolveActor,
   );
 
   return {
     useCase,
+    contentReportRepository,
     userRepository,
     badgeRepository,
     leaderboardRepository,
@@ -161,6 +167,35 @@ describe('GetUserProfileUseCase', () => {
       expect(result.actor.role.name).toBe('moderator');
       expect(result.actor.can('comment.hide')).toBe(true);
     });
+
+    it('should count no pending reports for a plain user (not team)', async () => {
+      const { useCase, contentReportRepository } = makeUseCase();
+
+      const result = await useCase.execute({ userId: 'user-1' });
+
+      expect(result.pendingReports).toBeNull();
+      expect(
+        contentReportRepository.countPendingContents,
+      ).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['moderator', ['user']],
+      ['admin', ['user', 'moderator']],
+      ['super_admin', ['user', 'moderator', 'admin']],
+    ] as const)(
+      'should count the reports a %s may decide on (authors: %j)',
+      async (role, authorRoles) => {
+        const { useCase, contentReportRepository } = makeUseCase({ role });
+
+        const result = await useCase.execute({ userId: 'user-1' });
+
+        expect(result.pendingReports).toBe(3);
+        expect(
+          contentReportRepository.countPendingContents,
+        ).toHaveBeenCalledWith(authorRoles);
+      },
+    );
 
     it('should throw ResourceNotFoundException when user does not exist', async () => {
       const { useCase } = makeUseCase({

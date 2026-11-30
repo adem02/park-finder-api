@@ -74,6 +74,15 @@ export class GetUserProfileOutputDTO {
   })
   readonly permissions: Permission[];
 
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: null,
+    description:
+      'Team only: reported contents waiting in their queue that they may decide on. Null for everyone else.',
+  })
+  readonly pendingReports: number | null;
+
   @ApiProperty({ type: ProfileStatsDto })
   readonly stats: ProfileStatsDto;
 
@@ -98,6 +107,7 @@ export class GetUserProfileOutputDTO {
 
     this.role = actor.role.name;
     this.permissions = [...actor.permissions()];
+    this.pendingReports = response.pendingReports;
 
     this.stats = {
       parkingsAdded: stats.parkingsAdded,

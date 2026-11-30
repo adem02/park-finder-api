@@ -36,6 +36,10 @@ const setup = (before: VoteRow[], after: VoteRow[]) => {
   } as unknown as jest.Mocked<ParkingRepository>;
   const reports: jest.Mocked<ContentReportRepository> = {
     file: jest.fn().mockResolvedValue(true),
+    findQueue: jest.fn(),
+    countPendingContents: jest.fn(),
+    findTargetsOf: jest.fn(),
+    dismiss: jest.fn(),
   };
   const transaction: jest.Mocked<TransactionRunner> = {
     run: jest.fn(async (work: () => Promise<unknown>) => {

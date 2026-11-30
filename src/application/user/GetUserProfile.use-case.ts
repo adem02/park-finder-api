@@ -1,18 +1,21 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   BADGE_REPOSITORY,
+  CONTENT_REPORT_REPOSITORY,
   LEADERBOARD_REPOSITORY,
   PARKING_REPOSITORY,
   USER_REPOSITORY,
 } from '../../common/constants/injection-tokens.constants';
 import type {
   BadgeRepository,
+  ContentReportRepository,
   LeaderboardRepository,
   ParkingRepository,
   UserRepository,
 } from '../gateway';
 import { ResolveActorUseCase } from '../auth/ResolveActor.use-case';
 import { ActorVO } from '../../domain/value-objects/Actor.vo';
+import { ModerationPolicy } from '../../domain/policies/ModerationPolicy';
 import { ResourceNotFoundException } from '../../domain/exceptions/ResourceNotFound.exception';
 import { User } from '../../domain/entities/User';
 import { Badge } from '../../domain/entities/Badge';
@@ -34,6 +37,8 @@ export interface GetUserProfileResponse {
   badges: Badge[];
   rank: UserRankInfo | null;
   recentParkings: ParkingWithScore[];
+  /** Team only (permission reports.review): contents in their queue they may decide on. */
+  pendingReports: number | null;
 }
 
 const RECENT_PARKINGS_LIMIT = 5;
@@ -49,6 +54,8 @@ export class GetUserProfileUseCase {
     private readonly leaderboardRepository: LeaderboardRepository,
     @Inject(PARKING_REPOSITORY)
     private readonly parkingRepository: ParkingRepository,
+    @Inject(CONTENT_REPORT_REPOSITORY)
+    private readonly contentReportRepository: ContentReportRepository,
     private readonly resolveActor: ResolveActorUseCase,
   ) {}
 
@@ -70,6 +77,13 @@ export class GetUserProfileUseCase {
       this.resolveActor.execute({ userId }),
     ]);
 
+    // Same scope as the queue itself: only what this person may act on is counted.
+    const pendingReports = actor.can('reports.review')
+      ? await this.contentReportRepository.countPendingContents(
+          ModerationPolicy.queueScope(actor).actionableAuthorRoles,
+        )
+      : null;
+
     return {
       user,
       actor,
@@ -77,6 +91,7 @@ export class GetUserProfileUseCase {
       badges,
       rank,
       recentParkings: recentParkings.slice(0, RECENT_PARKINGS_LIMIT),
+      pendingReports,
     };
   }
 }

@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
+import { DrizzleContentReportRepository } from '../../infrastructure/orm/repositories/DrizzleContentReport.repository';
 import { UserController } from './user.controller';
 import {
   BADGE_REPOSITORY,
   LEADERBOARD_REPOSITORY,
   PARKING_REPOSITORY,
+  CONTENT_REPORT_REPOSITORY,
   USER_REPOSITORY,
 } from '../../common/constants/injection-tokens.constants';
 import { DrizzleUserRepository } from '../../infrastructure/orm/repositories/DrizzleUser.repository';
@@ -24,6 +26,10 @@ import { RefreshTokenCookie } from '../auth/RefreshTokenCookie';
     { provide: BADGE_REPOSITORY, useClass: DrizzleBadgeRepository },
     { provide: LEADERBOARD_REPOSITORY, useClass: DrizzleLeaderboardRepository },
     { provide: PARKING_REPOSITORY, useClass: DrizzleParkingRepository },
+    {
+      provide: CONTENT_REPORT_REPOSITORY,
+      useClass: DrizzleContentReportRepository,
+    },
     GetUserProfileUseCase,
     GetLeaderboardUseCase,
     CheckBadgesUseCase,

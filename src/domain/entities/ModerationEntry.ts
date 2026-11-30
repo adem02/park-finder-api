@@ -9,6 +9,7 @@ import {
   ModerationMetadata,
   ModerationTargetType,
 } from '../types/moderation.types';
+import type { ContentReportTarget } from '../types/content-report.types';
 import { RoleName } from '../types/role.types';
 import { ActorVO } from '../value-objects/Actor.vo';
 import { WorkflowOperatorVO } from '../value-objects/WorkflowOperator.vo';
@@ -44,6 +45,42 @@ export class ModerationEntry {
     readonly createdAt: Date,
     readonly metadata: ModerationMetadata | null = null,
   ) {}
+
+  /**
+   * Reports on one content dismissed in one decision. The entry is about the content (its kind and
+   * id) and keeps the ids of the reports actually dismissed, never a copy of the content.
+   */
+  static reportsDismissed({
+    id,
+    actor,
+    target,
+    reportIds,
+    reason,
+    at,
+  }: {
+    id: string;
+    actor: ActorVO;
+    target: ContentReportTarget;
+    reportIds: readonly string[];
+    reason?: string;
+    at: Date;
+  }): ModerationEntry {
+    return new ModerationEntry(
+      id,
+      actor.userId,
+      actor.role.name,
+      'reports.dismissed',
+      target.kind,
+      ModerationEntry.targetIdOf(target),
+      ModerationEntry.normalizeReason(reason),
+      at,
+      {
+        parkingId: target.parkingId,
+        reportIds: reportIds.join(','),
+        count: String(reportIds.length),
+      },
+    );
+  }
 
   static moderatorAppointed(params: ActionOnUser): ModerationEntry {
     return ModerationEntry.onUser('moderator.appointed', params);
@@ -98,6 +135,17 @@ export class ModerationEntry {
       ModerationEntry.normalizeReason(reason),
       at,
     );
+  }
+
+  private static targetIdOf(target: ContentReportTarget): string {
+    switch (target.kind) {
+      case 'parking':
+        return target.parkingId;
+      case 'comment':
+        return target.commentId;
+      case 'photo':
+        return target.photoId;
+    }
   }
 
   private static normalizeReason(reason: string | undefined): string | null {

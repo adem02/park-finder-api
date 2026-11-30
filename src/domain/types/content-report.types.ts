@@ -1,3 +1,4 @@
+import type { RoleName } from './role.types';
 import {
   CONTENT_ITEM_REPORT_REASONS,
   CONTENT_REPORT_STATUSES,
@@ -22,3 +23,18 @@ export type ContentReportTarget =
   | { kind: 'parking'; parkingId: string }
   | { kind: 'comment'; parkingId: string; commentId: string }
   | { kind: 'photo'; parkingId: string; photoId: string };
+
+/**
+ * How a reported content shows in someone's queue: `actionable` (they may decide), or `read_only`
+ * (a super-admin's content, seen by super-admins: nobody outranks them, rule 2).
+ */
+export type ReportQueueAccess = 'actionable' | 'read_only';
+
+/**
+ * Whose content an actor's queue holds, by the author's role: decided by ModerationPolicy, applied
+ * by the repository as a filter (so pagination stays right).
+ */
+export interface ReportQueueScope {
+  readonly actionableAuthorRoles: readonly RoleName[];
+  readonly readOnlyAuthorRoles: readonly RoleName[];
+}
