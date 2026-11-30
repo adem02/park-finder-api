@@ -17,6 +17,7 @@ import {
 import { sql, type Column } from 'drizzle-orm';
 import { STORED_ROLES } from '../../../domain/constants/role.constants';
 import { CONTENT_STATUSES } from '../../../domain/constants/content-moderation.constants';
+import { SANCTION_TYPES } from '../../../domain/constants/sanction.constants';
 import {
   CONTENT_ITEM_REPORT_REASONS,
   CONTENT_REPORT_STATUSES,
@@ -44,6 +45,7 @@ export const contentReportStatusEnum = pgEnum(
   CONTENT_REPORT_STATUSES,
 );
 export const contentStatusEnum = pgEnum('ContentStatus', CONTENT_STATUSES);
+export const sanctionTypeEnum = pgEnum('SanctionType', SANCTION_TYPES);
 
 /**
  * Moderation state kept on each content (decisions.md A3): the decision that hid it, with the
@@ -465,5 +467,52 @@ export const contentReports = pgTable(
     index('content_reports_pending_idx')
       .on(table.createdAt)
       .where(sql`${table.status} = 'pending'`),
+  ],
+);
+
+/**
+ * Sanctions (PR 8). In force is computed, never stored: not lifted, and no end or an end still to
+ * come (rule 7). Kept with the person's anonymized row when an account is deleted; purged a year
+ * after their end (decisions.md, P4 n° 6).
+ */
+export const sanctions = pgTable(
+  'sanctions',
+  {
+    id: text('id').notNull().primaryKey(),
+    userId: text('userId')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    type: sanctionTypeEnum('type').notNull(),
+    reason: varchar('reason', { length: 500 }).notNull(),
+    startsAt: timestamp('startsAt', { withTimezone: true }).notNull(),
+    endsAt: timestamp('endsAt', { withTimezone: true }),
+    issuedById: text('issuedById').references(() => users.id, {
+      onDelete: 'set null',
+      onUpdate: 'cascade',
+    }),
+    issuedByRole: roleEnum('issuedByRole').notNull(),
+    liftedAt: timestamp('liftedAt', { withTimezone: true }),
+    liftedById: text('liftedById').references(() => users.id, {
+      onDelete: 'set null',
+      onUpdate: 'cascade',
+    }),
+    liftReason: varchar('liftReason', { length: 500 }),
+    createdAt: timestamp('createdAt', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    // Checked on every comment and photo: the sanctions of a person that are not lifted.
+    index('sanctions_userId_not_lifted_idx')
+      .on(table.userId)
+      .where(sql`${table.liftedAt} IS NULL`),
+    check(
+      'sanctions_warning_has_no_end',
+      sql`${table.type} = 'mute' OR ${table.endsAt} IS NULL`,
+    ),
+    check(
+      'sanctions_ends_after_start',
+      sql`${table.endsAt} IS NULL OR ${table.endsAt} > ${table.startsAt}`,
+    ),
   ],
 );

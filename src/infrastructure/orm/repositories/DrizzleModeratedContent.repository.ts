@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import type {
   ModeratedContent,
   ModeratedContentRepository,
@@ -169,6 +169,64 @@ export class DrizzleModeratedContentRepository implements ModeratedContentReposi
       case 'photo':
         return this.restorePhoto(target.photoId, maxVisiblePhotos);
     }
+  }
+
+  async findDecidedContentsOf(authorId: string): Promise<ModeratedContent[]> {
+    const { db } = this.drizzleService;
+    const [commentRows, photoRows, parkingRows] = await Promise.all([
+      db
+        .select()
+        .from(comments)
+        .where(
+          and(eq(comments.authorId, authorId), ne(comments.status, 'visible')),
+        ),
+      db
+        .select()
+        .from(parkingPhotos)
+        .where(
+          and(
+            eq(parkingPhotos.addedById, authorId),
+            ne(parkingPhotos.status, 'visible'),
+          ),
+        ),
+      db
+        .select()
+        .from(parkings)
+        .where(
+          and(eq(parkings.addedById, authorId), ne(parkings.status, 'visible')),
+        ),
+    ]);
+
+    const contents: ModeratedContent[] = [
+      ...commentRows.map((row) => ({
+        target: {
+          kind: 'comment' as const,
+          parkingId: row.parkingId,
+          commentId: row.id,
+        },
+        authorId: row.authorId,
+        decision: ModerationDecisionMapper.toDomain(row),
+      })),
+      ...photoRows.map((row) => ({
+        target: {
+          kind: 'photo' as const,
+          parkingId: row.parkingId,
+          photoId: row.id,
+        },
+        authorId: row.addedById,
+        decision: ModerationDecisionMapper.toDomain(row),
+      })),
+      ...parkingRows.map((row) => ({
+        target: { kind: 'parking' as const, parkingId: row.id },
+        authorId: row.addedById,
+        decision: ModerationDecisionMapper.toDomain(row),
+      })),
+    ];
+    return contents.sort(
+      (a, b) =>
+        (b.decision?.decidedAt.getTime() ?? 0) -
+        (a.decision?.decidedAt.getTime() ?? 0),
+    );
   }
 
   private restorePhoto(

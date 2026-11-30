@@ -13,6 +13,7 @@ import {
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiCreatedResponse,
   ApiConflictResponse,
   ApiForbiddenResponse,
   ApiNoContentResponse,
@@ -25,6 +26,16 @@ import { DismissReportsUseCase } from '../../application/moderation/DismissRepor
 import { ListReportQueueUseCase } from '../../application/moderation/ListReportQueue.use-case';
 import { ModerateContentUseCase } from '../../application/moderation/ModerateContent.use-case';
 import { UndoModerationUseCase } from '../../application/moderation/UndoModeration.use-case';
+import { IssueSanctionUseCase } from '../../application/sanction/IssueSanction.use-case';
+import { LiftSanctionUseCase } from '../../application/sanction/LiftSanction.use-case';
+import { ListUserSanctionsUseCase } from '../../application/sanction/ListUserSanctions.use-case';
+import {
+  IssuedSanctionOutputDTO,
+  LiftSanctionInputDTO,
+  MuteInputDTO,
+  SanctionHistoryItemDTO,
+  WarnInputDTO,
+} from './dto/Sanction.dto';
 import {
   FlagParkingInputDTO,
   ModerateContentInputDTO,
@@ -51,6 +62,9 @@ export class ModerationController {
     private readonly dismissReports: DismissReportsUseCase,
     private readonly moderateContent: ModerateContentUseCase,
     private readonly undoModeration: UndoModerationUseCase,
+    private readonly issueSanction: IssueSanctionUseCase,
+    private readonly liftSanction: LiftSanctionUseCase,
+    private readonly listUserSanctions: ListUserSanctionsUseCase,
   ) {}
 
   @Get('reports')
@@ -260,5 +274,103 @@ export class ModerationController {
       target: { kind: 'parking', parkingId },
       reason: body.reason,
     });
+  }
+
+  @Post('users/:userId/warnings')
+  @RequirePermission('user.warn')
+  @ApiOperation({
+    summary:
+      'Warn a person: no effect, shown to them for 30 days with the reason',
+  })
+  @ApiCreatedResponse({ type: IssuedSanctionOutputDTO })
+  @ApiForbiddenResponse({ description: 'Missing permission, rank, or oneself' })
+  @ApiNotFoundResponse({
+    description: 'No such person (or the system account)',
+  })
+  async warn(
+    @CurrentActor() actor: ActorVO,
+    @Param('userId') userId: string,
+    @Body() body: WarnInputDTO,
+  ): Promise<IssuedSanctionOutputDTO> {
+    const { id } = await this.issueSanction.execute({
+      actor,
+      targetUserId: userId,
+      type: 'warning',
+      reason: body.reason,
+    });
+    return new IssuedSanctionOutputDTO(id);
+  }
+
+  @Post('users/:userId/mutes')
+  @RequirePermission('user.mute')
+  @ApiOperation({
+    summary:
+      'Mute a person: no comment and no photo until the end; one mute at a time',
+  })
+  @ApiCreatedResponse({ type: IssuedSanctionOutputDTO })
+  @ApiForbiddenResponse({
+    description:
+      'Missing permission, rank, oneself, or a duration beyond the role’s cap',
+  })
+  @ApiNotFoundResponse({
+    description: 'No such person (or the system account)',
+  })
+  @ApiConflictResponse({
+    description: 'Already muted: lift it first to change the length',
+  })
+  async mute(
+    @CurrentActor() actor: ActorVO,
+    @Param('userId') userId: string,
+    @Body() body: MuteInputDTO,
+  ): Promise<IssuedSanctionOutputDTO> {
+    const { id } = await this.issueSanction.execute({
+      actor,
+      targetUserId: userId,
+      type: 'mute',
+      duration: body.duration,
+      reason: body.reason,
+    });
+    return new IssuedSanctionOutputDTO(id);
+  }
+
+  @Put('sanctions/:sanctionId/lifted')
+  @RequirePermission('sanction.lift')
+  @HttpCode(204)
+  @ApiOperation({
+    summary:
+      'Lift a sanction (idempotent): its issuer, or a higher rank than theirs; an accepted appeal is one',
+  })
+  @ApiNoContentResponse()
+  @ApiForbiddenResponse({
+    description: 'Missing permission, or issued by an equal or higher rank',
+  })
+  @ApiNotFoundResponse()
+  async lift(
+    @CurrentActor() actor: ActorVO,
+    @Param('sanctionId') sanctionId: string,
+    @Body() body: LiftSanctionInputDTO,
+  ): Promise<void> {
+    await this.liftSanction.execute({ actor, sanctionId, reason: body.reason });
+  }
+
+  @Get('users/:userId/sanctions')
+  @RequirePermission('user.warn')
+  @ApiOperation({
+    summary:
+      'A person’s sanctions, current and past, most recent first (within rank)',
+  })
+  @ApiOkResponse({ type: [SanctionHistoryItemDTO] })
+  @ApiForbiddenResponse({ description: 'Missing permission, rank, or oneself' })
+  @ApiNotFoundResponse()
+  async sanctionsOf(
+    @CurrentActor() actor: ActorVO,
+    @Param('userId') userId: string,
+  ): Promise<SanctionHistoryItemDTO[]> {
+    const now = new Date();
+    const history = await this.listUserSanctions.execute({
+      actor,
+      targetUserId: userId,
+    });
+    return history.map((item) => new SanctionHistoryItemDTO(item, now));
   }
 }

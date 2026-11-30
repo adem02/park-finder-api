@@ -11,6 +11,7 @@ import {
 } from '../types/moderation.types';
 import type { ContentReportTarget } from '../types/content-report.types';
 import type { ModerationDecisionVO } from '../value-objects/ModerationDecision.vo';
+import type { Sanction } from './Sanction';
 import { RoleName } from '../types/role.types';
 import { ActorVO } from '../value-objects/Actor.vo';
 import { WorkflowOperatorVO } from '../value-objects/WorkflowOperator.vo';
@@ -157,6 +158,59 @@ export class ModerationEntry {
       ModerationEntry.normalizeReason(reason),
       at,
       { parkingId: target.parkingId, decidedBy: undone.decidedBy },
+    );
+  }
+
+  /** A warning or a mute issued: about the person, with the reason shown to them and when it ends. */
+  static sanctionIssued({
+    id,
+    actor,
+    sanction,
+  }: {
+    id: string;
+    actor: ActorVO;
+    sanction: Sanction;
+  }): ModerationEntry {
+    return new ModerationEntry(
+      id,
+      actor.userId,
+      actor.role.name,
+      sanction.type === 'mute' ? 'user.muted' : 'user.warned',
+      'user',
+      sanction.userId,
+      sanction.reason,
+      sanction.startsAt,
+      {
+        sanctionId: sanction.id,
+        endsAt: sanction.endsAt?.toISOString() ?? 'none',
+      },
+    );
+  }
+
+  /** A sanction lifted before its end (an accepted appeal is one: reason "recours accepté"). */
+  static sanctionLifted({
+    id,
+    actor,
+    sanction,
+    reason,
+    at,
+  }: {
+    id: string;
+    actor: ActorVO;
+    sanction: Sanction;
+    reason?: string;
+    at: Date;
+  }): ModerationEntry {
+    return new ModerationEntry(
+      id,
+      actor.userId,
+      actor.role.name,
+      'sanction.lifted',
+      'user',
+      sanction.userId,
+      ModerationEntry.normalizeReason(reason),
+      at,
+      { sanctionId: sanction.id, issuedBy: sanction.issuedBy },
     );
   }
 

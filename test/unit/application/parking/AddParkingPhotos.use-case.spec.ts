@@ -11,6 +11,8 @@ import { CoordinatesVO } from '../../../../src/domain/value-objects/Coordinates.
 import { PointsBalanceVO } from '../../../../src/domain/value-objects/PointsBalance.vo';
 import { NoPhotoProvidedException } from '../../../../src/domain/exceptions/NoPhotoProvided.exception';
 import { ParkingPhotosFullException } from '../../../../src/domain/exceptions/ParkingPhotosFull.exception';
+import { EnsureNotMutedUseCase } from '../../../../src/application/sanction/EnsureNotMuted.use-case';
+import { MutedException } from '../../../../src/domain/exceptions/Muted.exception';
 import { ResourceNotFoundException } from '../../../../src/domain/exceptions/ResourceNotFound.exception';
 
 const photo = (name: string) => ({
@@ -63,13 +65,18 @@ function makeUseCase(
     execute: jest.fn().mockResolvedValue(undefined),
   } as unknown as jest.Mocked<AwardPointsUseCase>;
 
+  const ensureNotMuted = {
+    execute: jest.fn().mockResolvedValue(undefined),
+  } as unknown as jest.Mocked<EnsureNotMutedUseCase>;
   const useCase = new AddParkingPhotosUseCase(
     parkingRepository,
     parkingPhotoRepository,
     storageService,
     awardPointsUseCase,
+    ensureNotMuted,
   );
   return {
+    ensureNotMuted,
     useCase,
     parkingPhotoRepository,
     storageService,
@@ -167,5 +174,21 @@ describe('AddParkingPhotosUseCase', () => {
         photos: [photo('a')],
       }),
     ).rejects.toThrow(ResourceNotFoundException);
+  });
+
+  it('should refuse a muted person, uploading nothing (threat C2: photos too)', async () => {
+    const { useCase, ensureNotMuted, storageService } = makeUseCase();
+    ensureNotMuted.execute.mockRejectedValue(
+      new MutedException('Insultes', null, 's-1'),
+    );
+
+    await expect(
+      useCase.execute({
+        parkingId: 'parking-1',
+        userId: 'user-1',
+        photos: [photo('a')],
+      }),
+    ).rejects.toThrow(MutedException);
+    expect(storageService.uploadMany).not.toHaveBeenCalled();
   });
 });

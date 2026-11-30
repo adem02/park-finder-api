@@ -8,6 +8,8 @@ import { PointsBalanceVO } from '../../../../src/domain/value-objects/PointsBala
 import { CoordinatesVO } from '../../../../src/domain/value-objects/Coordinates.vo';
 import type { UserRepository } from '../../../../src/application/gateway/User.repository';
 import type { ParkingRepository } from '../../../../src/application/gateway/Parking.repository';
+import { EnsureNotMutedUseCase } from '../../../../src/application/sanction/EnsureNotMuted.use-case';
+import { MutedException } from '../../../../src/domain/exceptions/Muted.exception';
 import type { StorageService } from '../../../../src/application/gateway/Storage.service';
 
 const makeUser = () =>
@@ -82,14 +84,19 @@ const makeUseCase = (
     execute: jest.fn().mockResolvedValue(undefined),
   } as unknown as jest.Mocked<AwardPointsUseCase>;
 
+  const ensureNotMuted = {
+    execute: jest.fn().mockResolvedValue(undefined),
+  } as unknown as jest.Mocked<EnsureNotMutedUseCase>;
   const useCase = new AddNewParkingUseCase(
     parkingRepository,
     storageService,
     userRepository,
     awardPointsUseCase,
+    ensureNotMuted,
   );
 
   return {
+    ensureNotMuted,
     useCase,
     parkingRepository,
     storageService,
@@ -108,6 +115,28 @@ const validRequest = {
 
 describe('AddNewParkingUseCase', () => {
   describe('execute', () => {
+    it('should refuse a muted person adding a parking with photos, as a whole', async () => {
+      const { useCase, ensureNotMuted, parkingRepository, storageService } =
+        makeUseCase();
+      ensureNotMuted.execute.mockRejectedValue(
+        new MutedException('Insultes', null, 's-1'),
+      );
+
+      await expect(
+        useCase.execute({ ...validRequest, photos: [{} as never] }),
+      ).rejects.toThrow(MutedException);
+      expect(storageService.uploadMany).not.toHaveBeenCalled();
+      expect(parkingRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('should not check the mute for a parking without photos', async () => {
+      const { useCase, ensureNotMuted } = makeUseCase();
+
+      await useCase.execute(validRequest);
+
+      expect(ensureNotMuted.execute).not.toHaveBeenCalled();
+    });
+
     it('should upload photos, create a parking and return its id', async () => {
       const { useCase, parkingRepository, storageService } = makeUseCase();
 

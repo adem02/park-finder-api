@@ -6,6 +6,8 @@ import { Parking } from '../../../../src/domain/entities/Parking';
 import { Comment } from '../../../../src/domain/entities/Comment';
 import { PointsBalanceVO } from '../../../../src/domain/value-objects/PointsBalance.vo';
 import { CoordinatesVO } from '../../../../src/domain/value-objects/Coordinates.vo';
+import { EnsureNotMutedUseCase } from '../../../../src/application/sanction/EnsureNotMuted.use-case';
+import { MutedException } from '../../../../src/domain/exceptions/Muted.exception';
 import type {
   CommentRepository,
   ParkingRepository,
@@ -82,12 +84,22 @@ const makeUseCase = (
   const parkingRepository = makeParkingRepository(overrides.parking);
   const userRepository = makeUserRepository(overrides.user);
   const commentRepository = makeCommentRepository(overrides.comment);
+  const ensureNotMuted = {
+    execute: jest.fn().mockResolvedValue(undefined),
+  } as unknown as jest.Mocked<EnsureNotMutedUseCase>;
   const useCase = new CommentParkingUseCase(
     parkingRepository,
     commentRepository,
     userRepository,
+    ensureNotMuted,
   );
-  return { useCase, parkingRepository, userRepository, commentRepository };
+  return {
+    useCase,
+    parkingRepository,
+    userRepository,
+    commentRepository,
+    ensureNotMuted,
+  };
 };
 
 const validRequest = {
@@ -98,6 +110,19 @@ const validRequest = {
 
 describe('CommentParkingUseCase', () => {
   describe('execute', () => {
+    it('should refuse a muted person and write nothing (threat C1)', async () => {
+      const { useCase, ensureNotMuted, commentRepository } = makeUseCase();
+      ensureNotMuted.execute.mockRejectedValue(
+        new MutedException('Insultes', null, 's-1'),
+      );
+
+      await expect(useCase.execute(validRequest)).rejects.toThrow(
+        MutedException,
+      );
+      expect(ensureNotMuted.execute).toHaveBeenCalledWith(validRequest.userId);
+      expect(commentRepository.create).not.toHaveBeenCalled();
+    });
+
     it('should create a comment and persist it', async () => {
       const { useCase, commentRepository } = makeUseCase();
 

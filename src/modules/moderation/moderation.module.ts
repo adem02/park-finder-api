@@ -3,7 +3,14 @@ import {
   CONTENT_REPORT_REPOSITORY,
   MODERATED_CONTENT_REPOSITORY,
   MODERATION_LOG,
+  SANCTION_REPOSITORY,
+  USER_REPOSITORY,
 } from '../../common/constants/injection-tokens.constants';
+import { IssueSanctionUseCase } from '../../application/sanction/IssueSanction.use-case';
+import { LiftSanctionUseCase } from '../../application/sanction/LiftSanction.use-case';
+import { ListUserSanctionsUseCase } from '../../application/sanction/ListUserSanctions.use-case';
+import { DrizzleSanctionRepository } from '../../infrastructure/orm/repositories/DrizzleSanction.repository';
+import { DrizzleUserRepository } from '../../infrastructure/orm/repositories/DrizzleUser.repository';
 import { ModerateContentUseCase } from '../../application/moderation/ModerateContent.use-case';
 import { UndoModerationUseCase } from '../../application/moderation/UndoModeration.use-case';
 import { DrizzleModeratedContentRepository } from '../../infrastructure/orm/repositories/DrizzleModeratedContent.repository';
@@ -30,6 +37,11 @@ import { ModerationController } from './moderation.controller';
     DismissReportsUseCase,
     ModerateContentUseCase,
     UndoModerationUseCase,
+    { provide: SANCTION_REPOSITORY, useClass: DrizzleSanctionRepository },
+    { provide: USER_REPOSITORY, useClass: DrizzleUserRepository },
+    IssueSanctionUseCase,
+    LiftSanctionUseCase,
+    ListUserSanctionsUseCase,
   ],
 })
 export class ModerationModule {}
