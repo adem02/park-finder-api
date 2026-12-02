@@ -20,6 +20,7 @@ import {
 import { AVAILABILITY_EXPIRY_MINUTES } from '../src/domain/constants/availability.constants';
 import { POINTS_PER_ACTION } from '../src/domain/constants/points.constants';
 import { SYSTEM_USER } from '../src/domain/constants/user.constants';
+import type { WeekDay } from '../src/domain/types/parking.types';
 
 /**
  * Données de dev : les 91 parkings gratuits de Reims (OSM, ODbL) et une communauté fictive, plus des
@@ -69,6 +70,41 @@ const SCENARIO = {
   nearThreshold: 4,
   alreadyFlagged: 7,
 } as const;
+/**
+ * Lieux partiellement gratuits (decisions.md, 2026-12-02), pour voir les trois conditions à l'écran :
+ * un parking « 30 premières minutes gratuites » et des places en rue « gratuites le midi, la nuit
+ * et le dimanche, 2 h max avec disque ».
+ */
+const PARTIAL_FREE: Partial<
+  Record<
+    number,
+    {
+      freeFirstMinutes?: number;
+      maxStayMinutes?: number;
+      discRequired?: boolean;
+      freeWindows?: { days: WeekDay[]; from: string; to: string }[];
+    }
+  >
+> = {
+  10: { freeFirstMinutes: 30 },
+  52: {
+    maxStayMinutes: 120,
+    discRequired: true,
+    freeWindows: [
+      {
+        days: ['mo', 'tu', 'we', 'th', 'fr', 'sa'],
+        from: '12:00',
+        to: '14:00',
+      },
+      {
+        days: ['mo', 'tu', 'we', 'th', 'fr', 'sa'],
+        from: '19:00',
+        to: '09:00',
+      },
+      { days: ['su'], from: '00:00', to: '23:59' },
+    ],
+  },
+};
 const VOTE_OVERRIDES: Partial<Record<number, { up: number; down: number }>> = {
   [SCENARIO.nearThreshold]: { up: 0, down: 4 },
   [SCENARIO.alreadyFlagged]: { up: 0, down: 6 },
@@ -213,6 +249,9 @@ async function main(): Promise<void> {
           name: seed.name,
           totalSpots: seed.totalSpots,
           kind: seed.kind ?? ('parking' as const),
+          ...(PARTIAL_FREE[index]
+            ? { pricing: 'partial' as const, ...PARTIAL_FREE[index] }
+            : {}),
           photos: [],
           latitude: seed.latitude,
           longitude: seed.longitude,

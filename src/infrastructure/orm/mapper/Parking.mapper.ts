@@ -3,7 +3,12 @@ import { CoordinatesVO } from '../../../domain/value-objects/Coordinates.vo';
 import { UserMapper } from './User.mapper';
 import { User as DomainUser } from '../../../domain/entities/User';
 import { PointsBalanceVO } from '../../../domain/value-objects/PointsBalance.vo';
-import type { ParkingKind } from '../../../domain/types/parking.types';
+import type {
+  FreeWindow,
+  ParkingKind,
+  ParkingPricing,
+} from '../../../domain/types/parking.types';
+import { FreeConditionsVO } from '../../../domain/value-objects/FreeConditions.vo';
 import {
   ModerationDecisionMapper,
   type ModerationColumns,
@@ -24,6 +29,12 @@ interface ParkingModel {
   totalSpots: number;
   /** Absent when the row is built by hand (then `parking`). */
   kind?: ParkingKind;
+  /** Absent when the row is built by hand (then totally free). */
+  pricing?: ParkingPricing;
+  freeFirstMinutes?: number | null;
+  maxStayMinutes?: number | null;
+  discRequired?: boolean;
+  freeWindows?: FreeWindow[] | null;
   photos: string[] | null;
   latitude: number;
   longitude: number;
@@ -61,6 +72,13 @@ export class ParkingMapper {
       name: model.name,
       totalSpots: model.totalSpots,
       kind: model.kind,
+      freeConditions: FreeConditionsVO.reconstitute({
+        pricing: model.pricing,
+        freeFirstMinutes: model.freeFirstMinutes,
+        maxStayMinutes: model.maxStayMinutes,
+        discRequired: model.discRequired,
+        freeWindows: model.freeWindows,
+      }),
       photos: model.photos ?? [],
       coordinates,
       addedBy,

@@ -28,7 +28,11 @@ import {
   PARKING_REPORT_REASONS,
   SYSTEM_REPORT_REASON,
 } from '../../../domain/constants/content-report.constants';
-import { PARKING_KINDS } from '../../../domain/constants/parking.constants';
+import {
+  PARKING_KINDS,
+  PARKING_PRICINGS,
+} from '../../../domain/constants/parking.constants';
+import type { FreeWindow } from '../../../domain/types/parking.types';
 
 export const providerEnum = pgEnum('Provider', ['local', 'google', 'apple']);
 export const voteType = pgEnum('VoteType', ['UPVOTE', 'DOWNVOTE']);
@@ -53,6 +57,7 @@ export const contentReportStatusEnum = pgEnum(
 export const contentStatusEnum = pgEnum('ContentStatus', CONTENT_STATUSES);
 export const sanctionTypeEnum = pgEnum('SanctionType', SANCTION_TYPES);
 export const parkingKindEnum = pgEnum('ParkingKind', PARKING_KINDS);
+export const parkingPricingEnum = pgEnum('ParkingPricing', PARKING_PRICINGS);
 
 /**
  * Moderation state kept on each content (decisions.md A3): the decision that hid it, with the
@@ -152,6 +157,12 @@ export const parkings = pgTable(
     name: text('name').notNull(),
     totalSpots: integer('totalSpots').notNull(),
     kind: parkingKindEnum('kind').notNull().default('parking'),
+    // Partially free: structured conditions (decisions.md, 2026-12-02), all empty when free.
+    pricing: parkingPricingEnum('pricing').notNull().default('free'),
+    freeFirstMinutes: integer('freeFirstMinutes'),
+    maxStayMinutes: integer('maxStayMinutes'),
+    discRequired: boolean('discRequired').notNull().default(false),
+    freeWindows: jsonb('freeWindows').$type<FreeWindow[]>(),
     photos: text('photos').array(),
     latitude: doublePrecision('latitude').notNull(),
     longitude: doublePrecision('longitude').notNull(),
@@ -170,6 +181,11 @@ export const parkings = pgTable(
   (table) => [
     index('parkings_location_idx').using('gist', table.location),
     ...moderationChecks('parkings', table, 'to_verify'),
+    // Totally free: no condition (FreeConditionsVO enforces the rest).
+    check(
+      'parkings_free_without_conditions',
+      sql`${table.pricing} = 'partial' OR (${table.freeFirstMinutes} IS NULL AND ${table.maxStayMinutes} IS NULL AND ${table.discRequired} = false AND ${table.freeWindows} IS NULL)`,
+    ),
   ],
 );
 

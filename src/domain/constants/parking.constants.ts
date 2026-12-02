@@ -1,4 +1,9 @@
-import { ParkingKind, ParkingRadius } from '../types/parking.types';
+import {
+  ParkingKind,
+  ParkingPricing,
+  ParkingRadius,
+  WeekDay,
+} from '../types/parking.types';
 
 export const PARKING_NAME_MIN_LENGTH = 3;
 export const PARKING_NAME_MAX_LENGTH = 100;
@@ -22,6 +27,26 @@ export const DUPLICATE_RADIUS_BY_KIND: Record<ParkingKind, number> = {
   parking: DUPLICATE_PARKING_RADIUS_METERS,
   street: 15,
 };
+export const PARKING_PRICINGS = [
+  'free',
+  'partial',
+] as const satisfies readonly ParkingPricing[];
+export const WEEK_DAYS = [
+  'mo',
+  'tu',
+  'we',
+  'th',
+  'fr',
+  'sa',
+  'su',
+] as const satisfies readonly WeekDay[];
+/** Bounds of the partial-free conditions (decisions.md, 2026-12-02). */
+export const FREE_FIRST_MINUTES = { min: 5, max: 240 };
+export const MAX_STAY_MINUTES = { min: 15, max: 1440 };
+export const FREE_WINDOWS_MAX = 3;
+/** 24-hour clock, 00:00 to 23:59. */
+export const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 export const PARKING_RADIUS_VALUES: ParkingRadius[] = [
   500, 1000, 2000, 5000, 10000,
 ];

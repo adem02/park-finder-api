@@ -1,4 +1,8 @@
-import type { ParkingKind } from '../../../domain/types/parking.types';
+import type {
+  ParkingKind,
+  ParkingPricing,
+} from '../../../domain/types/parking.types';
+import { FreeConditionsResponseDto } from './FreeConditions.dto';
 import { ApiProperty } from '@nestjs/swagger';
 import { GetParkingDetailsResponse } from '../../../application/parking/GetParkingDetails.use-case';
 import { VoteType } from '../../../domain/types/vote.types';
@@ -109,6 +113,12 @@ export class GetParkingDetailsOutputDTO {
   @ApiProperty({ enum: ['parking', 'street'], example: 'parking' })
   readonly kind: ParkingKind;
 
+  @ApiProperty({ enum: ['free', 'partial'], example: 'free' })
+  readonly pricing: ParkingPricing;
+
+  @ApiProperty({ type: FreeConditionsResponseDto })
+  readonly freeConditions: FreeConditionsResponseDto;
+
   @ApiProperty({
     type: [String],
     example: ['https://cdn.example.com/photo.jpg'],
@@ -159,6 +169,10 @@ export class GetParkingDetailsOutputDTO {
     this.name = parking.name;
     this.totalSpots = parking.totalSpots;
     this.kind = parking.kind;
+    this.pricing = parking.freeConditions.pricing;
+    this.freeConditions = FreeConditionsResponseDto.from(
+      parking.freeConditions,
+    );
     this.photos = parking.photos;
     this.photoItems = response.photoItems.map((photo) => ({ ...photo }));
     this.verification = parking.verification
