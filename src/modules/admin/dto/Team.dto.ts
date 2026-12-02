@@ -5,6 +5,7 @@ import type { TeamMemberView } from '../../../application/moderation/ListTeam.us
 import type { UserSearchView } from '../../../application/moderation/SearchUsers.use-case';
 import { USER_SEARCH_MIN_LENGTH } from '../../../domain/constants/team.constants';
 import { USERNAME_MAX_LENGTH } from '../../../domain/constants/user.constants';
+import { CAPABILITIES } from '../../../domain/constants/role.constants';
 
 class TeamGrantorDTO {
   @ApiProperty({ enum: ['user', 'workflow'] })
@@ -29,6 +30,14 @@ class TeamGrantorDTO {
   readonly login?: string;
 }
 
+class TeamCapabilityDTO {
+  @ApiProperty({ enum: CAPABILITIES })
+  readonly name!: string;
+
+  @ApiProperty({ type: Date, nullable: true, description: 'null: no end' })
+  readonly expiresAt!: Date | null;
+}
+
 export class TeamMemberDTO {
   @ApiProperty() readonly userId: string;
   @ApiProperty({ description: 'Pseudonym, never the email' })
@@ -39,6 +48,12 @@ export class TeamMemberDTO {
   @ApiProperty({ type: TeamGrantorDTO }) readonly grantedBy: TeamGrantor;
   @ApiProperty({ description: 'Whether the caller may take this role back' })
   readonly canRemove: boolean;
+  @ApiProperty({
+    type: [TeamCapabilityDTO],
+    description:
+      'An admin’s capabilities in force (super-admin only); empty otherwise',
+  })
+  readonly capabilities: TeamCapabilityDTO[];
 
   constructor(member: TeamMemberView) {
     this.userId = member.userId;
@@ -47,6 +62,10 @@ export class TeamMemberDTO {
     this.grantedAt = member.grantedAt;
     this.grantedBy = { ...member.grantedBy };
     this.canRemove = member.canRemove;
+    this.capabilities = member.capabilities.map((grant) => ({
+      name: grant.capability,
+      expiresAt: grant.expiresAt,
+    }));
   }
 }
 

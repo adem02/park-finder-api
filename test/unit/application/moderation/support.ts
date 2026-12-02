@@ -1,3 +1,4 @@
+import type { CapabilityRepository } from '../../../../src/application/gateway/Capability.repository';
 import type { ModerationLog } from '../../../../src/application/gateway/ModerationLog.repository';
 import type { SanctionRepository } from '../../../../src/application/gateway/Sanction.repository';
 import type { TransactionRunner } from '../../../../src/application/gateway/TransactionRunner';
@@ -33,6 +34,9 @@ export const makeDependencies = (
     superAdminCount?: number;
     /** Sanctions not lifted for the target (a mute in force blocks an appointment, D7). */
     targetSanctions?: Sanction[];
+    /** What the capability write answers. */
+    capabilityGrant?: 'written' | 'unchanged' | 'not_admin';
+    capabilityRevoked?: boolean;
   } = {},
 ) => {
   const users = {
@@ -59,9 +63,15 @@ export const makeDependencies = (
     lockPerson: jest.fn().mockResolvedValue(undefined),
     findNotLifted: jest.fn().mockResolvedValue(options.targetSanctions ?? []),
   } as unknown as jest.Mocked<SanctionRepository>;
+  const capabilities: jest.Mocked<CapabilityRepository> = {
+    findInForce: jest.fn().mockResolvedValue([]),
+    findInForceFor: jest.fn().mockResolvedValue(new Map()),
+    grant: jest.fn().mockResolvedValue(options.capabilityGrant ?? 'written'),
+    revoke: jest.fn().mockResolvedValue(options.capabilityRevoked ?? true),
+  };
   const transaction = immediateTransaction();
 
-  return { users, roles, sanctions, log, transaction };
+  return { users, roles, sanctions, capabilities, log, transaction };
 };
 
 /** A mute issued an hour ago on the target, for `duration`. */

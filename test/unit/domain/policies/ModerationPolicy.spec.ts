@@ -7,6 +7,8 @@ import { InsufficientRankException } from '../../../../src/domain/exceptions/Ins
 import { CannotAppointMutedPersonException } from '../../../../src/domain/exceptions/CannotAppointMutedPerson.exception';
 import { HasAnotherTeamRoleException } from '../../../../src/domain/exceptions/HasAnotherTeamRole.exception';
 import type { AppointableRole } from '../../../../src/domain/types/team.types';
+import { CapabilityForAdminsOnlyException } from '../../../../src/domain/exceptions/CapabilityForAdminsOnly.exception';
+import { InvalidCapabilityExpiryException } from '../../../../src/domain/exceptions/InvalidCapabilityExpiry.exception';
 
 const roleOf = (name: RoleName): RoleVO =>
   RoleVO.create(name === 'user' ? null : name);
@@ -372,5 +374,97 @@ describe('ModerationPolicy', () => {
         ).toBe(false);
       },
     );
+  });
+  describe('capabilities (who grants, who receives)', () => {
+    const managerAdmin = () =>
+      ActorVO.create('actor-id', roleOf('admin'), [
+        { capability: 'moderators.manage', expiresAt: null },
+      ]);
+
+    it('lets a super-admin manage an admin’s capabilities', () => {
+      expect(() =>
+        ModerationPolicy.assertCanManageCapabilities(
+          actor('super_admin'),
+          target('admin'),
+        ),
+      ).not.toThrow();
+    });
+
+    it.each<RoleName>(['user', 'moderator', 'admin'])(
+      'refuses a %s (no admins.manage, no re-delegation)',
+      (name) => {
+        expect(() =>
+          ModerationPolicy.assertCanManageCapabilities(
+            actor(name),
+            target('admin', 'other'),
+          ),
+        ).toThrow(InsufficientRankException);
+      },
+    );
+
+    it('refuses a super-admin on another super-admin, or on oneself', () => {
+      expect(() =>
+        ModerationPolicy.assertCanManageCapabilities(
+          actor('super_admin'),
+          target('super_admin'),
+        ),
+      ).toThrow(InsufficientRankException);
+      expect(() =>
+        ModerationPolicy.assertCanManageCapabilities(
+          actor('super_admin'),
+          target('super_admin', 'actor-id'),
+        ),
+      ).toThrow(CannotModerateSelfException);
+    });
+
+    it.each<RoleName>(['user', 'moderator'])(
+      'gives no capability to a %s (D5)',
+      (name) => {
+        expect(() =>
+          ModerationPolicy.assertCanReceiveCapability(
+            target(name),
+            null,
+            new Date(),
+          ),
+        ).toThrow(CapabilityForAdminsOnlyException);
+      },
+    );
+
+    it('refuses an end date that is not in the future', () => {
+      const now = new Date('2026-12-02T10:00:00Z');
+
+      expect(() =>
+        ModerationPolicy.assertCanReceiveCapability(target('admin'), now, now),
+      ).toThrow(InvalidCapabilityExpiryException);
+      expect(() =>
+        ModerationPolicy.assertCanReceiveCapability(
+          target('admin'),
+          new Date('2026-12-03T10:00:00Z'),
+          now,
+        ),
+      ).not.toThrow();
+    });
+
+    it('lets an admin with moderators.manage appoint and remove moderators, and see them only', () => {
+      const admin = managerAdmin();
+
+      expect(
+        ModerationPolicy.canAppoint(
+          admin,
+          { ...target('user'), isMuted: false },
+          'moderator',
+        ),
+      ).toBe(true);
+      expect(
+        ModerationPolicy.canAppoint(
+          admin,
+          { ...target('user'), isMuted: false },
+          'admin',
+        ),
+      ).toBe(false);
+      expect(ModerationPolicy.canRemove(admin, target('moderator'))).toBe(true);
+      expect(ModerationPolicy.canRemove(admin, target('admin'))).toBe(false);
+      expect(ModerationPolicy.teamScope(admin)).toEqual(['moderator']);
+    });
   });
 });

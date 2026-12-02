@@ -12,6 +12,8 @@ import {
   APPOINTABLE_FROM,
   APPOINTMENT_PERMISSION,
 } from '../constants/team.constants';
+import { CapabilityForAdminsOnlyException } from '../exceptions/CapabilityForAdminsOnly.exception';
+import { InvalidCapabilityExpiryException } from '../exceptions/InvalidCapabilityExpiry.exception';
 import { CannotAppointMutedPersonException } from '../exceptions/CannotAppointMutedPerson.exception';
 import { HasAnotherTeamRoleException } from '../exceptions/HasAnotherTeamRole.exception';
 import type {
@@ -167,6 +169,30 @@ export class ModerationPolicy {
   }
 
   /**
+   * Granting or taking back a capability (decisions.md, PR 12): the super-admin only
+   * (admins.manage, never re-delegated), never on oneself, on a lower rank (rule 2).
+   */
+  static assertCanManageCapabilities(
+    actor: ActorVO,
+    target: ModerationTarget,
+  ): void {
+    if (!actor.can('admins.manage')) throw new InsufficientRankException();
+    ModerationPolicy.assertCanActOn(actor, target);
+  }
+
+  /** D5: only an admin receives a capability, and one that ends in the future. */
+  static assertCanReceiveCapability(
+    target: ModerationTarget,
+    expiresAt: Date | null,
+    now: Date,
+  ): void {
+    if (target.role.name !== 'admin')
+      throw new CapabilityForAdminsOnlyException();
+    if (expiresAt && expiresAt.getTime() <= now.getTime())
+      throw new InvalidCapabilityExpiryException();
+  }
+
+  /**
    * Who sees whom in the « Équipe » tab: the super-admin (admins.manage) the whole team, super-admins
    * included; an admin with moderators.manage the moderators only (decisions.md, PR 11).
    */
@@ -196,6 +222,8 @@ export class ModerationPolicy {
     actor: ActorVO,
     duration: MuteDuration,
   ): DomainException | null {
+    // sanctions.long: beyond 30 days, or with no end (super-admin, or an admin with the capability).
+    if (actor.can('sanctions.long')) return null;
     const cap = MAX_MUTE_HOURS[actor.role.name];
     if (cap === null) return null;
 

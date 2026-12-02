@@ -13,9 +13,13 @@ import {
   check,
   jsonb,
   uniqueIndex,
+  primaryKey,
 } from 'drizzle-orm/pg-core';
 import { sql, type Column } from 'drizzle-orm';
-import { STORED_ROLES } from '../../../domain/constants/role.constants';
+import {
+  CAPABILITIES,
+  STORED_ROLES,
+} from '../../../domain/constants/role.constants';
 import { CONTENT_STATUSES } from '../../../domain/constants/content-moderation.constants';
 import { SANCTION_TYPES } from '../../../domain/constants/sanction.constants';
 import {
@@ -33,6 +37,7 @@ export const refreshTokenRevocation = pgEnum('RefreshTokenRevocation', [
   'reuse',
 ]);
 export const roleEnum = pgEnum('Role', STORED_ROLES);
+export const capabilityEnum = pgEnum('Capability', CAPABILITIES);
 export const contentReportReasonEnum = pgEnum('ContentReportReason', [
   ...new Set([
     ...PARKING_REPORT_REASONS,
@@ -384,6 +389,30 @@ export const userRoles = pgTable(
       sql`${table.role} <> 'super_admin' OR ${table.grantedBy} LIKE 'github:%'`,
     ),
   ],
+);
+
+/**
+ * Capabilities an admin holds on top of the admin base (D1-D5, decisions.md PR 12). Tied to the
+ * role row: when the role goes, its capabilities go in the same write (cascade). In force while
+ * `expiresAt` is null or in the future; an ended row is simply ignored (no job, no entry).
+ */
+export const adminCapabilities = pgTable(
+  'admin_capabilities',
+  {
+    userId: text('userId')
+      .notNull()
+      .references(() => userRoles.userId, {
+        onDelete: 'cascade',
+        onUpdate: 'cascade',
+      }),
+    capability: capabilityEnum('capability').notNull(),
+    grantedBy: text('grantedBy').notNull(),
+    grantedAt: timestamp('grantedAt', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp('expiresAt', { withTimezone: true }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.capability] })],
 );
 
 /**

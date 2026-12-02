@@ -24,6 +24,7 @@ export const PERMISSIONS = [
   'moderation_log.read',
   'moderators.manage',
   'admins.manage',
+  'sanctions.long',
 ] as const;
 
 type PermissionList = readonly (typeof PERMISSIONS)[number][];
@@ -53,3 +54,13 @@ export const ROLE_PERMISSIONS: Readonly<
   admin: ADMIN_PERMISSIONS,
   super_admin: SUPER_ADMIN_PERMISSIONS,
 };
+
+/**
+ * What the super-admin may grant an admin on top of the admin base (D2, decisions.md PR 12): a
+ * closed list, each one a permission. `users.view_personal_data` and
+ * `parkings.act_without_approval` come with the features they unlock.
+ */
+export const CAPABILITIES = [
+  'moderators.manage',
+  'sanctions.long',
+] as const satisfies readonly (typeof PERMISSIONS)[number][];
