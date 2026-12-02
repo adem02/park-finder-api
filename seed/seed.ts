@@ -31,6 +31,8 @@ interface ParkingSeed {
   id: string;
   name: string;
   totalSpots: number;
+  /** `street` pour les places en bord de rue (OSM street_side) ; parking sinon. */
+  kind?: 'street';
   latitude: number;
   longitude: number;
 }
@@ -210,6 +212,7 @@ async function main(): Promise<void> {
           id: seed.id,
           name: seed.name,
           totalSpots: seed.totalSpots,
+          kind: seed.kind ?? ('parking' as const),
           photos: [],
           latitude: seed.latitude,
           longitude: seed.longitude,

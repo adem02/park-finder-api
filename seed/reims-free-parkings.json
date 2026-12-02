@@ -368,7 +368,8 @@
     "name": "Parking en bord de rue n°46",
     "totalSpots": 6,
     "latitude": 49.211858,
-    "longitude": 4.018964
+    "longitude": 4.018964,
+    "kind": "street"
   },
   {
     "id": "osm-way-768778867",
@@ -424,14 +425,16 @@
     "name": "Parking en bord de rue n°53",
     "totalSpots": 4,
     "latitude": 49.248405,
-    "longitude": 4.028626
+    "longitude": 4.028626,
+    "kind": "street"
   },
   {
     "id": "osm-way-792980132",
     "name": "Parking en bord de rue n°54",
     "totalSpots": 10,
     "latitude": 49.248517,
-    "longitude": 4.028386
+    "longitude": 4.028386,
+    "kind": "street"
   },
   {
     "id": "osm-way-796512496",
@@ -473,7 +476,8 @@
     "name": "Parking en bord de rue n°60",
     "totalSpots": 23,
     "latitude": 49.261792,
-    "longitude": 4.009571
+    "longitude": 4.009571,
+    "kind": "street"
   },
   {
     "id": "osm-way-836863916",
@@ -494,7 +498,8 @@
     "name": "Parking en bord de rue n°63",
     "totalSpots": 16,
     "latitude": 49.211463,
-    "longitude": 4.020142
+    "longitude": 4.020142,
+    "kind": "street"
   },
   {
     "id": "osm-way-1019793575",
@@ -508,21 +513,24 @@
     "name": "Parking en bord de rue n°65",
     "totalSpots": 13,
     "latitude": 49.248398,
-    "longitude": 4.029875
+    "longitude": 4.029875,
+    "kind": "street"
   },
   {
     "id": "osm-way-1059958070",
     "name": "Parking en bord de rue n°66",
     "totalSpots": 6,
     "latitude": 49.248277,
-    "longitude": 4.029484
+    "longitude": 4.029484,
+    "kind": "street"
   },
   {
     "id": "osm-way-1060200222",
     "name": "Parking en bord de rue n°67",
     "totalSpots": 7,
     "latitude": 49.248895,
-    "longitude": 4.028096
+    "longitude": 4.028096,
+    "kind": "street"
   },
   {
     "id": "osm-way-1062350955",
@@ -536,7 +544,8 @@
     "name": "Parking en bord de rue n°69",
     "totalSpots": 6,
     "latitude": 49.264241,
-    "longitude": 4.013485
+    "longitude": 4.013485,
+    "kind": "street"
   },
   {
     "id": "osm-way-1107967958",
@@ -550,14 +559,16 @@
     "name": "Parking en bord de rue n°71",
     "totalSpots": 5,
     "latitude": 49.238174,
-    "longitude": 4.032653
+    "longitude": 4.032653,
+    "kind": "street"
   },
   {
     "id": "osm-way-1148275640",
     "name": "Parking en bord de rue n°72",
     "totalSpots": 5,
     "latitude": 49.237858,
-    "longitude": 4.032382
+    "longitude": 4.032382,
+    "kind": "street"
   },
   {
     "id": "osm-way-1148275641",

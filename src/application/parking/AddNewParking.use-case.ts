@@ -13,7 +13,11 @@ import type {
 import { Parking } from '../../domain/entities/Parking';
 import { CoordinatesVO } from '../../domain/value-objects/Coordinates.vo';
 import { UuidGenerator } from '../../common/utils/UuidGenerator';
-import { DUPLICATE_PARKING_RADIUS_METERS } from '../../domain/constants/parking.constants';
+import {
+  DEFAULT_PARKING_KIND,
+  DUPLICATE_RADIUS_BY_KIND,
+} from '../../domain/constants/parking.constants';
+import type { ParkingKind } from '../../domain/types/parking.types';
 import { ParkingAlreadyExistsException } from '../../domain/exceptions/ParkingAlreadyExists.exception';
 import { ResourceNotFoundException } from '../../domain/exceptions/ResourceNotFound.exception';
 import { ParkingPhoto } from '../types/parking.types';
@@ -23,6 +27,8 @@ export interface AddNewParkingUseCaseRequest {
   userId: string;
   name: string;
   totalSpots: number;
+  /** Car park or street spaces; `parking` when not given (older clients). */
+  kind?: ParkingKind;
   photos: ReadonlyArray<ParkingPhoto>;
   coordinates: {
     latitude: number;
@@ -61,9 +67,10 @@ export class AddNewParkingUseCase {
       request.coordinates.longitude,
     );
 
+    const kind = request.kind ?? DEFAULT_PARKING_KIND;
     const [nearByParkings, user] = await Promise.all([
       this.parkingRepository.findNearBy(coordinates, {
-        radius: DUPLICATE_PARKING_RADIUS_METERS,
+        radius: DUPLICATE_RADIUS_BY_KIND[kind],
         limit: 1,
       }),
       this.userRepository.findById(request.userId),
@@ -87,6 +94,7 @@ export class AddNewParkingUseCase {
         id: UuidGenerator.Generate(),
         name: request.name,
         totalSpots: request.totalSpots,
+        kind,
         photos: [],
         coordinates: coordinates,
         addedBy: user,

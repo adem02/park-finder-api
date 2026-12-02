@@ -184,6 +184,7 @@ export class DrizzleParkingRepository implements ParkingRepository {
         id: parking.id,
         name: parking.name,
         totalSpots: parking.totalSpots,
+        kind: parking.kind,
         photos: parking.photos as string[],
         latitude: parking.coordinates.latitude,
         longitude: parking.coordinates.longitude,
