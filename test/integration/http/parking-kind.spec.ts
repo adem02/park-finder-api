@@ -33,13 +33,13 @@ describe('Parking kind: car park or street spaces (HTTP integration)', () => {
     return testApp.tokenFor(user.id);
   };
 
-  /** POST /parkings is multipart (photos): fields are strings, coordinates a JSON string. */
+  /** POST /parkings/new is multipart (photos): fields are strings, coordinates a JSON string. */
   const add = (
     token: string,
     fields: { name: string; kind?: string; coordinates?: object },
   ) => {
     const req = request(testApp.server)
-      .post('/parkings')
+      .post('/parkings/new')
       .set('Authorization', `Bearer ${token}`)
       .field('name', fields.name)
       .field('totalSpots', '6')
