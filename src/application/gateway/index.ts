@@ -23,3 +23,4 @@ export * from './Sanction.repository';
 export * from './ModerationOverview.repository';
 export * from './ModerationLogReader.repository';
 export * from './TeamReader.repository';
+export * from './Capability.repository';

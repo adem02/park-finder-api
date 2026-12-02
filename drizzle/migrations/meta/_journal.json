@@ -78,6 +78,13 @@
       "when": 1796005000411,
       "tag": "0010_add_sanctions",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796235756534,
+      "tag": "0011_add_admin_capabilities",
+      "breakpoints": true
     }
   ]
 }

@@ -41,4 +41,35 @@ describe('ActorVO', () => {
       expect(actor.can(permission)).toBe(false);
     });
   });
+  describe('capabilities (D1, D5)', () => {
+    const grant = { capability: 'moderators.manage' as const, expiresAt: null };
+
+    it('should add a capability to an admin, on top of the admin base', () => {
+      const actor = ActorVO.create('user-1', RoleVO.create('admin'), [grant]);
+
+      expect(actor.can('moderators.manage')).toBe(true);
+      expect(actor.can('comment.hide')).toBe(true);
+      expect(actor.can('admins.manage')).toBe(false);
+      expect(actor.capabilities).toEqual([grant]);
+    });
+
+    it.each([null, 'moderator'])(
+      'should ignore capabilities given to a %s',
+      (role) => {
+        const actor = ActorVO.create('user-1', RoleVO.create(role), [grant]);
+
+        expect(actor.can('moderators.manage')).toBe(false);
+        expect(actor.capabilities).toEqual([]);
+      },
+    );
+
+    it('should not list a permission twice for a super-admin', () => {
+      const actor = ActorVO.create('user-1', RoleVO.create('super_admin'));
+
+      expect(new Set(actor.permissions()).size).toBe(
+        actor.permissions().length,
+      );
+      expect(actor.can('sanctions.long')).toBe(true);
+    });
+  });
 });

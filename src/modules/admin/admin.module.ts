@@ -13,6 +13,8 @@ import { DrizzleTeamReader } from '../../infrastructure/orm/repositories/Drizzle
 import { AppointTeamMemberUseCase } from '../../application/moderation/AppointTeamMember.use-case';
 import { ListTeamUseCase } from '../../application/moderation/ListTeam.use-case';
 import { RemoveTeamMemberUseCase } from '../../application/moderation/RemoveTeamMember.use-case';
+import { GrantCapabilityUseCase } from '../../application/moderation/GrantCapability.use-case';
+import { RevokeCapabilityUseCase } from '../../application/moderation/RevokeCapability.use-case';
 import { SearchUsersUseCase } from '../../application/moderation/SearchUsers.use-case';
 
 /** Team routes under /admin. USER_ROLE_REPOSITORY and TRANSACTION_RUNNER come from CommonModule. */
@@ -27,6 +29,8 @@ import { SearchUsersUseCase } from '../../application/moderation/SearchUsers.use
     RemoveTeamMemberUseCase,
     ListTeamUseCase,
     SearchUsersUseCase,
+    GrantCapabilityUseCase,
+    RevokeCapabilityUseCase,
   ],
 })
 export class AdminModule {}

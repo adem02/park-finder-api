@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { GetUserProfileResponse } from '../../../application/user/GetUserProfile.use-case';
 import {
+  CAPABILITIES,
   PERMISSIONS,
   ROLE_RANK,
 } from '../../../domain/constants/role.constants';
@@ -115,6 +116,14 @@ class OwnModerationDto {
   decisions!: OwnContentDecisionDto[];
 }
 
+class CapabilityDto {
+  @ApiProperty({ enum: CAPABILITIES })
+  name!: string;
+
+  @ApiProperty({ type: Date, nullable: true })
+  expiresAt!: Date | null;
+}
+
 export class GetUserProfileOutputDTO {
   @ApiProperty({ type: ProfileUserDto })
   readonly user: ProfileUserDto;
@@ -134,6 +143,13 @@ export class GetUserProfileOutputDTO {
       'What the interface may show. The API checks every request again.',
   })
   readonly permissions: Permission[];
+
+  @ApiProperty({
+    type: [CapabilityDto],
+    description:
+      'Admin only: the capabilities in force, with their end date (null: no end). Empty for everyone else.',
+  })
+  readonly capabilities: CapabilityDto[];
 
   @ApiProperty({
     type: Number,
@@ -175,6 +191,10 @@ export class GetUserProfileOutputDTO {
 
     this.role = actor.role.name;
     this.permissions = [...actor.permissions()];
+    this.capabilities = actor.capabilities.map((grant) => ({
+      name: grant.capability,
+      expiresAt: grant.expiresAt,
+    }));
     this.pendingReports = response.pendingReports;
     this.moderation = {
       sanctions: response.moderation.sanctions.map((sanction) => ({

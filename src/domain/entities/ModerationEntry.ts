@@ -12,7 +12,7 @@ import {
 import type { ContentReportTarget } from '../types/content-report.types';
 import type { ModerationDecisionVO } from '../value-objects/ModerationDecision.vo';
 import type { Sanction } from './Sanction';
-import { RoleName } from '../types/role.types';
+import { Capability, CapabilityGrant, RoleName } from '../types/role.types';
 import type { AppointableRole } from '../types/team.types';
 import { ActorVO } from '../value-objects/Actor.vo';
 import { WorkflowOperatorVO } from '../value-objects/WorkflowOperator.vo';
@@ -246,6 +246,27 @@ export class ModerationEntry {
     params: ActionOnUser & { role: AppointableRole },
   ): ModerationEntry {
     return ModerationEntry.onUser(REMOVED_ACTION[params.role], params);
+  }
+
+  /**
+   * A capability granted to an admin, or its end date changed. The end date is kept here: it is
+   * the trace of the expiry (decisions.md, PR 12), no entry is written when it passes.
+   */
+  static capabilityGranted(
+    params: ActionOnUser & { grant: CapabilityGrant },
+  ): ModerationEntry {
+    return ModerationEntry.onUser('capability.granted', params, {
+      capability: params.grant.capability,
+      expiresAt: params.grant.expiresAt?.toISOString() ?? 'none',
+    });
+  }
+
+  static capabilityRevoked(
+    params: ActionOnUser & { capability: Capability },
+  ): ModerationEntry {
+    return ModerationEntry.onUser('capability.revoked', params, {
+      capability: params.capability,
+    });
   }
 
   /** Logs the role the user had before, since the workflow replaces a lower role. */
