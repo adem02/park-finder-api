@@ -53,6 +53,21 @@ export class DrizzleUserRoleRepository implements UserRoleRepository {
     return written.length > 0;
   }
 
+  async replace(
+    userId: string,
+    from: StoredRole,
+    to: StoredRole,
+    grantedBy: string,
+  ): Promise<boolean> {
+    const updated = await this.drizzleService.db
+      .update(userRoles)
+      .set({ role: to, grantedBy, grantedAt: sql`now()` })
+      .where(and(eq(userRoles.userId, userId), eq(userRoles.role, from)))
+      .returning({ userId: userRoles.userId });
+
+    return updated.length > 0;
+  }
+
   async countWithRole(role: StoredRole): Promise<number> {
     const [row] = await this.drizzleService.db
       .select({ total: count() })

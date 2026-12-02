@@ -23,6 +23,7 @@ export const PERMISSIONS = [
   'sanction.lift',
   'moderation_log.read',
   'moderators.manage',
+  'admins.manage',
 ] as const;
 
 type PermissionList = readonly (typeof PERMISSIONS)[number][];

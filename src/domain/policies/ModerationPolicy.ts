@@ -7,7 +7,13 @@ import { CannotUndoDecisionException } from '../exceptions/CannotUndoDecision.ex
 import { DomainException } from '../exceptions/Domain.exception';
 import { InsufficientRankException } from '../exceptions/InsufficientRank.exception';
 import { MuteDurationNotAllowedException } from '../exceptions/MuteDurationNotAllowed.exception';
-import { ROLE_RANK } from '../constants/role.constants';
+import { ROLE_RANK, STORED_ROLES } from '../constants/role.constants';
+import {
+  APPOINTABLE_FROM,
+  APPOINTMENT_PERMISSION,
+} from '../constants/team.constants';
+import { CannotAppointMutedPersonException } from '../exceptions/CannotAppointMutedPerson.exception';
+import { HasAnotherTeamRoleException } from '../exceptions/HasAnotherTeamRole.exception';
 import type {
   ReportQueueAccess,
   ReportQueueScope,
@@ -17,7 +23,12 @@ import {
   ModerationLogScope,
   ModerationTarget,
 } from '../types/moderation.types';
-import type { RoleName } from '../types/role.types';
+import type { RoleName, StoredRole } from '../types/role.types';
+import type {
+  AppointableRole,
+  AppointmentTarget,
+  TeamScope,
+} from '../types/team.types';
 import type {
   ContentViewer,
   HideableKind,
@@ -122,6 +133,53 @@ export class ModerationPolicy {
     return scope.kind === 'all' || scope.actorId === entryActor;
   }
 
+  /**
+   * Appointing someone to a role (decisions.md, PR 11): the permission for that role, a rank above
+   * the person and never oneself (rule 2), a person whose current role leads there (a moderator is
+   * promoted to admin, an admin is never made a moderator), and no mute in force (D7). Someone who
+   * already has the role is the use case's no-op, not a refusal.
+   */
+  static canAppoint(
+    actor: ActorVO,
+    target: AppointmentTarget,
+    role: AppointableRole,
+  ): boolean {
+    return ModerationPolicy.appointRefusal(actor, target, role) === null;
+  }
+
+  static assertCanAppoint(
+    actor: ActorVO,
+    target: AppointmentTarget,
+    role: AppointableRole,
+  ): void {
+    ModerationPolicy.throwIf(
+      ModerationPolicy.appointRefusal(actor, target, role),
+    );
+  }
+
+  /** Taking a role back: the permission for that role, and a rank above the person (rule 2). */
+  static canRemove(actor: ActorVO, target: ModerationTarget): boolean {
+    return ModerationPolicy.removeRefusal(actor, target) === null;
+  }
+
+  static assertCanRemove(actor: ActorVO, target: ModerationTarget): void {
+    ModerationPolicy.throwIf(ModerationPolicy.removeRefusal(actor, target));
+  }
+
+  /**
+   * Who sees whom in the « Équipe » tab: the super-admin (admins.manage) the whole team, super-admins
+   * included; an admin with moderators.manage the moderators only (decisions.md, PR 11).
+   */
+  static teamScope(actor: ActorVO): TeamScope {
+    if (actor.can('admins.manage')) return STORED_ROLES;
+    return STORED_ROLES.filter((role) => ModerationPolicy.manages(actor, role));
+  }
+
+  /** teamScope for one member, by role: checked again on each member before it leaves. */
+  static canSeeTeamMember(actor: ActorVO, role: StoredRole): boolean {
+    return ModerationPolicy.teamScope(actor).includes(role);
+  }
+
   private static actOnRefusal(
     actor: ActorVO,
     target: ModerationTarget,
@@ -156,6 +214,42 @@ export class ModerationPolicy {
     if (actor.role.outranks(author.role)) return null;
 
     return new CannotUndoDecisionException();
+  }
+
+  private static appointRefusal(
+    actor: ActorVO,
+    target: AppointmentTarget,
+    role: AppointableRole,
+  ): DomainException | null {
+    if (!actor.can(APPOINTMENT_PERMISSION[role]))
+      return new InsufficientRankException();
+    const rank = ModerationPolicy.actOnRefusal(actor, target);
+    if (rank) return rank;
+    if (
+      !(APPOINTABLE_FROM[role] as readonly RoleName[]).includes(
+        target.role.name,
+      )
+    )
+      return new HasAnotherTeamRoleException();
+    if (target.isMuted) return new CannotAppointMutedPersonException();
+
+    return null;
+  }
+
+  private static removeRefusal(
+    actor: ActorVO,
+    target: ModerationTarget,
+  ): DomainException | null {
+    const role = target.role.name;
+    if (role === 'user' || !ModerationPolicy.manages(actor, role))
+      return new InsufficientRankException();
+
+    return ModerationPolicy.actOnRefusal(actor, target);
+  }
+
+  /** Whether the actor appoints and removes this role (super-admin: workflow only, never here). */
+  private static manages(actor: ActorVO, role: StoredRole): boolean {
+    return role !== 'super_admin' && actor.can(APPOINTMENT_PERMISSION[role]);
   }
 
   private static throwIf(refusal: DomainException | null): void {

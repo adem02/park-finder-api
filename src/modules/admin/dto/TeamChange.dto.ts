@@ -2,7 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { MODERATION_REASON_MAX_LENGTH } from '../../../domain/constants/moderation.constants';
 
-export class ModeratorChangeInputDTO {
+export class TeamChangeInputDTO {
   @ApiPropertyOptional({
     example: 'Active local contributor, knows Reims well',
     maxLength: MODERATION_REASON_MAX_LENGTH,
