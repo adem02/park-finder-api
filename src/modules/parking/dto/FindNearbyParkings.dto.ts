@@ -1,4 +1,8 @@
-import type { ParkingKind } from '../../../domain/types/parking.types';
+import type {
+  ParkingKind,
+  ParkingPricing,
+} from '../../../domain/types/parking.types';
+import { FreeConditionsResponseDto } from './FreeConditions.dto';
 import {
   IsBoolean,
   IsIn,
@@ -128,6 +132,12 @@ class ParkingItemDto {
   @ApiProperty({ enum: ['parking', 'street'], example: 'parking' })
   kind!: ParkingKind;
 
+  @ApiProperty({ enum: ['free', 'partial'], example: 'free' })
+  pricing!: ParkingPricing;
+
+  @ApiProperty({ type: FreeConditionsResponseDto })
+  freeConditions!: FreeConditionsResponseDto;
+
   @ApiProperty({ type: [String] })
   photos!: ReadonlyArray<string>;
 
@@ -189,6 +199,8 @@ export class FindNearbyParkingsOutputDto {
         name: parking.name,
         totalSpots: parking.totalSpots,
         kind: parking.kind,
+        pricing: parking.freeConditions.pricing,
+        freeConditions: FreeConditionsResponseDto.from(parking.freeConditions),
         photos: parking.photos,
         coordinates: {
           latitude: parking.coordinates.latitude,

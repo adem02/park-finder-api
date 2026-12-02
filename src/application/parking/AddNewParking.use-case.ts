@@ -18,12 +18,16 @@ import {
   DUPLICATE_RADIUS_BY_KIND,
 } from '../../domain/constants/parking.constants';
 import type { ParkingKind } from '../../domain/types/parking.types';
+import {
+  FreeConditionsVO,
+  type FreeConditionsParams,
+} from '../../domain/value-objects/FreeConditions.vo';
 import { ParkingAlreadyExistsException } from '../../domain/exceptions/ParkingAlreadyExists.exception';
 import { ResourceNotFoundException } from '../../domain/exceptions/ResourceNotFound.exception';
 import { ParkingPhoto } from '../types/parking.types';
 import { AwardPointsUseCase } from '../points/AwardPoints.use-case';
 
-export interface AddNewParkingUseCaseRequest {
+export interface AddNewParkingUseCaseRequest extends FreeConditionsParams {
   userId: string;
   name: string;
   totalSpots: number;
@@ -62,6 +66,15 @@ export class AddNewParkingUseCase {
       await this.ensureNotMuted.execute(request.userId);
     }
 
+    // Checked before anything is uploaded: a bad condition costs no photo upload.
+    const freeConditions = FreeConditionsVO.create({
+      pricing: request.pricing,
+      freeFirstMinutes: request.freeFirstMinutes,
+      maxStayMinutes: request.maxStayMinutes,
+      discRequired: request.discRequired,
+      freeWindows: request.freeWindows,
+    });
+
     const coordinates = CoordinatesVO.create(
       request.coordinates.latitude,
       request.coordinates.longitude,
@@ -95,6 +108,7 @@ export class AddNewParkingUseCase {
         name: request.name,
         totalSpots: request.totalSpots,
         kind,
+        freeConditions,
         photos: [],
         coordinates: coordinates,
         addedBy: user,

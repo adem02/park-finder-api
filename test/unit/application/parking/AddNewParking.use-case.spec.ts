@@ -10,6 +10,7 @@ import type { UserRepository } from '../../../../src/application/gateway/User.re
 import type { ParkingRepository } from '../../../../src/application/gateway/Parking.repository';
 import { EnsureNotMutedUseCase } from '../../../../src/application/sanction/EnsureNotMuted.use-case';
 import { MutedException } from '../../../../src/domain/exceptions/Muted.exception';
+import { InvalidFreeConditionsException } from '../../../../src/domain/exceptions/InvalidFreeConditions.exception';
 import type { StorageService } from '../../../../src/application/gateway/Storage.service';
 
 const makeUser = () =>
@@ -115,6 +116,47 @@ const validRequest = {
 
 describe('AddNewParkingUseCase', () => {
   describe('execute', () => {
+    describe('free conditions', () => {
+      it('creates a totally free spot by default', async () => {
+        const { useCase, parkingRepository } = makeUseCase();
+
+        await useCase.execute(validRequest);
+
+        expect(
+          parkingRepository.create.mock.calls[0][0].freeConditions.pricing,
+        ).toBe('free');
+      });
+
+      it('keeps the conditions of a partially free spot', async () => {
+        const { useCase, parkingRepository } = makeUseCase();
+
+        await useCase.execute({
+          ...validRequest,
+          pricing: 'partial',
+          freeFirstMinutes: 30,
+          freeWindows: [{ days: ['su'], from: '00:00', to: '23:59' }],
+        });
+
+        expect(
+          parkingRepository.create.mock.calls[0][0].freeConditions,
+        ).toMatchObject({
+          pricing: 'partial',
+          freeFirstMinutes: 30,
+          freeWindows: [{ days: ['su'], from: '00:00', to: '23:59' }],
+        });
+      });
+
+      it('refuses bad conditions before uploading any photo', async () => {
+        const { useCase, storageService, parkingRepository } = makeUseCase();
+
+        await expect(
+          useCase.execute({ ...validRequest, pricing: 'partial' }),
+        ).rejects.toThrow(InvalidFreeConditionsException);
+        expect(storageService.uploadMany).not.toHaveBeenCalled();
+        expect(parkingRepository.create).not.toHaveBeenCalled();
+      });
+    });
+
     describe('kind (parking or street spaces)', () => {
       it('creates a car park by default, and checks duplicates within 50 m', async () => {
         const { useCase, parkingRepository } = makeUseCase();
