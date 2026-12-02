@@ -15,22 +15,24 @@ import { ModerationEntry } from '../../domain/entities/ModerationEntry';
 import { HasAnotherTeamRoleException } from '../../domain/exceptions/HasAnotherTeamRole.exception';
 import { ResourceNotFoundException } from '../../domain/exceptions/ResourceNotFound.exception';
 import { ModerationPolicy } from '../../domain/policies/ModerationPolicy';
+import type { AppointableRole } from '../../domain/types/team.types';
 import { ActorVO } from '../../domain/value-objects/Actor.vo';
 import { UuidGenerator } from '../../common/utils/UuidGenerator';
 
-export interface RemoveModeratorRequest {
+export interface RemoveTeamMemberRequest {
   actor: ActorVO;
   targetUserId: string;
+  role: AppointableRole;
   reason?: string;
 }
 
 /**
- * Takes the moderator role back, and writes it to the audit log in the same transaction.
- * Their past decisions stay (rule 9). Not a moderator, or a concurrent request got there first:
- * nothing changes, nothing is logged.
+ * Takes a moderator or an admin back to a plain user (decisions.md, PR 11), and writes it to the
+ * audit log in the same transaction. Their past decisions stay (rule 9). Not in that role, or a
+ * concurrent request got there first: nothing changes, nothing is logged.
  */
 @Injectable()
-export class RemoveModeratorUseCase {
+export class RemoveTeamMemberUseCase {
   constructor(
     @Inject(USER_REPOSITORY) private readonly users: UserRepository,
     @Inject(USER_ROLE_REPOSITORY) private readonly roles: UserRoleRepository,
@@ -41,31 +43,31 @@ export class RemoveModeratorUseCase {
   async execute({
     actor,
     targetUserId,
+    role,
     reason,
-  }: RemoveModeratorRequest): Promise<void> {
+  }: RemoveTeamMemberRequest): Promise<void> {
     const target = await this.users.findById(targetUserId);
     if (!target) {
       throw new ResourceNotFoundException(`User ${targetUserId} not found`);
     }
 
     const targetRole = await this.roles.findRoleOf(targetUserId);
-    ModerationPolicy.assertCanActOn(actor, {
-      userId: targetUserId,
-      role: targetRole,
-    });
+    const member = { userId: targetUserId, role: targetRole };
+    ModerationPolicy.assertCanActOn(actor, member);
     if (!targetRole.isTeamMember()) return;
-    if (targetRole.name !== 'moderator')
-      throw new HasAnotherTeamRoleException();
+    if (targetRole.name !== role) throw new HasAnotherTeamRoleException();
+    ModerationPolicy.assertCanRemove(actor, member);
 
     await this.transaction.run(async () => {
-      const revoked = await this.roles.revoke(targetUserId, 'moderator');
+      const revoked = await this.roles.revoke(targetUserId, role);
       if (!revoked) return;
 
       await this.log.append(
-        ModerationEntry.moderatorRemoved({
+        ModerationEntry.removed({
           id: UuidGenerator.Generate(),
           actor,
           targetUserId,
+          role,
           reason,
           at: new Date(),
         }),

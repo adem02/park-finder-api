@@ -10,8 +10,10 @@ const AT = new Date('2026-11-30T10:00:00.000Z');
 const superAdmin = ActorVO.create('admin-1', RoleVO.create('super_admin'));
 
 const appointed = (reason?: string) =>
-  ModerationEntry.moderatorAppointed({
+  ModerationEntry.appointed({
     id: 'entry-1',
+    role: 'moderator',
+    previousRole: 'user',
     actor: superAdmin,
     targetUserId: 'user-2',
     reason,
@@ -32,15 +34,38 @@ describe('ModerationEntry', () => {
     expect(entry.createdAt).toBe(AT);
   });
 
-  it('should record a removal', () => {
-    const entry = ModerationEntry.moderatorRemoved({
-      id: 'entry-2',
+  it('should keep no metadata when the person was a plain user', () => {
+    expect(appointed().metadata).toBeNull();
+  });
+
+  it('should record a promotion to admin with the role the person had before', () => {
+    const entry = ModerationEntry.appointed({
+      id: 'entry-3',
       actor: superAdmin,
       targetUserId: 'user-2',
+      role: 'admin',
+      previousRole: 'moderator',
       at: AT,
     });
 
-    expect(entry.action).toBe('moderator.removed');
+    expect(entry.action).toBe('admin.appointed');
+    expect(entry.metadata).toEqual({ previousRole: 'moderator' });
+  });
+
+  it.each([
+    ['moderator', 'moderator.removed'],
+    ['admin', 'admin.removed'],
+  ] as const)('should record the removal of a %s', (role, action) => {
+    const entry = ModerationEntry.removed({
+      id: 'entry-2',
+      actor: superAdmin,
+      targetUserId: 'user-2',
+      role,
+      at: AT,
+    });
+
+    expect(entry.action).toBe(action);
+    expect(entry.metadata).toBeNull();
   });
 
   it('should keep the role the actor had at the time (a snapshot)', () => {

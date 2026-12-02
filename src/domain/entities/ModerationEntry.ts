@@ -13,6 +13,7 @@ import type { ContentReportTarget } from '../types/content-report.types';
 import type { ModerationDecisionVO } from '../value-objects/ModerationDecision.vo';
 import type { Sanction } from './Sanction';
 import { RoleName } from '../types/role.types';
+import type { AppointableRole } from '../types/team.types';
 import { ActorVO } from '../value-objects/Actor.vo';
 import { WorkflowOperatorVO } from '../value-objects/WorkflowOperator.vo';
 
@@ -28,6 +29,16 @@ const UNDONE_ACTION = {
   photo: 'photo.restored',
   parking: 'parking.unflagged',
 } as const satisfies Record<ContentReportTarget['kind'], ModerationAction>;
+
+const APPOINTED_ACTION = {
+  moderator: 'moderator.appointed',
+  admin: 'admin.appointed',
+} as const satisfies Record<AppointableRole, ModerationAction>;
+
+const REMOVED_ACTION = {
+  moderator: 'moderator.removed',
+  admin: 'admin.removed',
+} as const satisfies Record<AppointableRole, ModerationAction>;
 
 interface WorkflowActionOnUser {
   id: string;
@@ -214,12 +225,27 @@ export class ModerationEntry {
     );
   }
 
-  static moderatorAppointed(params: ActionOnUser): ModerationEntry {
-    return ModerationEntry.onUser('moderator.appointed', params);
+  /**
+   * Someone appointed moderator or admin. Keeps the role they had before when it was not "user"
+   * (a moderator promoted to admin), like the workflow does for a super-admin.
+   */
+  static appointed(
+    params: ActionOnUser & { role: AppointableRole; previousRole: RoleName },
+  ): ModerationEntry {
+    return ModerationEntry.onUser(
+      APPOINTED_ACTION[params.role],
+      params,
+      params.previousRole === 'user'
+        ? null
+        : { previousRole: params.previousRole },
+    );
   }
 
-  static moderatorRemoved(params: ActionOnUser): ModerationEntry {
-    return ModerationEntry.onUser('moderator.removed', params);
+  /** A moderator or an admin taken back to a plain user. */
+  static removed(
+    params: ActionOnUser & { role: AppointableRole },
+  ): ModerationEntry {
+    return ModerationEntry.onUser(REMOVED_ACTION[params.role], params);
   }
 
   /** Logs the role the user had before, since the workflow replaces a lower role. */
@@ -256,6 +282,7 @@ export class ModerationEntry {
   private static onUser(
     action: ModerationAction,
     { id, actor, targetUserId, reason, at }: ActionOnUser,
+    metadata: ModerationMetadata | null = null,
   ): ModerationEntry {
     return new ModerationEntry(
       id,
@@ -266,6 +293,7 @@ export class ModerationEntry {
       targetUserId,
       ModerationEntry.normalizeReason(reason),
       at,
+      metadata,
     );
   }
 

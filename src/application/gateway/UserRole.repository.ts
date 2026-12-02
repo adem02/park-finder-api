@@ -14,6 +14,16 @@ export interface UserRoleRepository {
     role: StoredRole,
     grantedBy: string,
   ): Promise<boolean>;
+  /**
+   * Replaces the role only if the user still has `from` (a moderator promoted to admin):
+   * conditional write. False when their role changed in between (nothing changed).
+   */
+  replace(
+    userId: string,
+    from: StoredRole,
+    to: StoredRole,
+    grantedBy: string,
+  ): Promise<boolean>;
   countWithRole(role: StoredRole): Promise<number>;
   /** Removes the role if the user has exactly this one. False otherwise (nothing changed). */
   revoke(userId: string, role: StoredRole): Promise<boolean>;

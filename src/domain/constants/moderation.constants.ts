@@ -1,6 +1,8 @@
 export const MODERATION_ACTIONS = [
   'moderator.appointed',
   'moderator.removed',
+  'admin.appointed',
+  'admin.removed',
   'super_admin.granted',
   'super_admin.revoked',
   'reports.dismissed',

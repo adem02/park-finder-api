@@ -6,6 +6,7 @@ const makeRepository = (role: RoleVO): jest.Mocked<UserRoleRepository> => ({
   findRoleOf: jest.fn().mockResolvedValue(role),
   grant: jest.fn(),
   grantReplacing: jest.fn(),
+  replace: jest.fn(),
   countWithRole: jest.fn(),
   revoke: jest.fn(),
 });
