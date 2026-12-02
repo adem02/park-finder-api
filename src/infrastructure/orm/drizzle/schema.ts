@@ -28,6 +28,7 @@ import {
   PARKING_REPORT_REASONS,
   SYSTEM_REPORT_REASON,
 } from '../../../domain/constants/content-report.constants';
+import { PARKING_KINDS } from '../../../domain/constants/parking.constants';
 
 export const providerEnum = pgEnum('Provider', ['local', 'google', 'apple']);
 export const voteType = pgEnum('VoteType', ['UPVOTE', 'DOWNVOTE']);
@@ -51,6 +52,7 @@ export const contentReportStatusEnum = pgEnum(
 );
 export const contentStatusEnum = pgEnum('ContentStatus', CONTENT_STATUSES);
 export const sanctionTypeEnum = pgEnum('SanctionType', SANCTION_TYPES);
+export const parkingKindEnum = pgEnum('ParkingKind', PARKING_KINDS);
 
 /**
  * Moderation state kept on each content (decisions.md A3): the decision that hid it, with the
@@ -149,6 +151,7 @@ export const parkings = pgTable(
     id: text('id').notNull().primaryKey(),
     name: text('name').notNull(),
     totalSpots: integer('totalSpots').notNull(),
+    kind: parkingKindEnum('kind').notNull().default('parking'),
     photos: text('photos').array(),
     latitude: doublePrecision('latitude').notNull(),
     longitude: doublePrecision('longitude').notNull(),

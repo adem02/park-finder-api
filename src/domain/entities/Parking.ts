@@ -5,7 +5,9 @@ import {
   PARKING_NAME_MAX_LENGTH,
   PARKING_TOTAL_SPOTS_MAX,
   PARKING_MAX_PHOTOS,
+  DEFAULT_PARKING_KIND,
 } from '../constants/parking.constants';
+import type { ParkingKind } from '../types/parking.types';
 import { CoordinatesVO } from '../value-objects/Coordinates.vo';
 import { User } from './User';
 import { ModerationDecisionVO } from '../value-objects/ModerationDecision.vo';
@@ -24,6 +26,8 @@ interface ParkingParams {
   updatedAt?: Date;
   /** The decision marking it "à vérifier"; absent when not. */
   verification?: ModerationDecisionVO | null;
+  /** Car park or street spaces; `parking` when not given (rows read without it). */
+  kind?: ParkingKind;
 }
 
 export class Parking {
@@ -37,6 +41,7 @@ export class Parking {
     readonly createdAt: Date,
     readonly updatedAt?: Date,
     readonly verification: ModerationDecisionVO | null = null,
+    readonly kind: ParkingKind = DEFAULT_PARKING_KIND,
   ) {}
 
   /** Marked "à vérifier" by the team: still shown everywhere, with the reason (PR 7b). */
@@ -72,6 +77,8 @@ export class Parking {
       params.addedBy,
       params.createdAt,
       params.updatedAt,
+      null,
+      params.kind ?? DEFAULT_PARKING_KIND,
     );
   }
 
@@ -86,6 +93,7 @@ export class Parking {
       params.createdAt,
       params.updatedAt,
       params.verification ?? null,
+      params.kind ?? DEFAULT_PARKING_KIND,
     );
   }
 
@@ -125,6 +133,7 @@ export class Parking {
       this.createdAt,
       this.updatedAt,
       this.verification,
+      this.kind,
     );
   }
 }

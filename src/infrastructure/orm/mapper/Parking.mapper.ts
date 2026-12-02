@@ -3,6 +3,7 @@ import { CoordinatesVO } from '../../../domain/value-objects/Coordinates.vo';
 import { UserMapper } from './User.mapper';
 import { User as DomainUser } from '../../../domain/entities/User';
 import { PointsBalanceVO } from '../../../domain/value-objects/PointsBalance.vo';
+import type { ParkingKind } from '../../../domain/types/parking.types';
 import {
   ModerationDecisionMapper,
   type ModerationColumns,
@@ -21,6 +22,8 @@ interface ParkingModel {
   id: string;
   name: string;
   totalSpots: number;
+  /** Absent when the row is built by hand (then `parking`). */
+  kind?: ParkingKind;
   photos: string[] | null;
   latitude: number;
   longitude: number;
@@ -57,6 +60,7 @@ export class ParkingMapper {
       id: model.id,
       name: model.name,
       totalSpots: model.totalSpots,
+      kind: model.kind,
       photos: model.photos ?? [],
       coordinates,
       addedBy,

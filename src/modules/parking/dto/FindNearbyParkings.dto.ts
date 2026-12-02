@@ -1,3 +1,4 @@
+import type { ParkingKind } from '../../../domain/types/parking.types';
 import {
   IsBoolean,
   IsIn,
@@ -124,6 +125,9 @@ class ParkingItemDto {
   @ApiProperty({ example: 50 })
   totalSpots!: number;
 
+  @ApiProperty({ enum: ['parking', 'street'], example: 'parking' })
+  kind!: ParkingKind;
+
   @ApiProperty({ type: [String] })
   photos!: ReadonlyArray<string>;
 
@@ -184,6 +188,7 @@ export class FindNearbyParkingsOutputDto {
         id: parking.id,
         name: parking.name,
         totalSpots: parking.totalSpots,
+        kind: parking.kind,
         photos: parking.photos,
         coordinates: {
           latitude: parking.coordinates.latitude,

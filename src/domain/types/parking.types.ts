@@ -23,6 +23,9 @@ export interface NearbyParkingItem {
   distanceMeters: number;
 }
 
+/** `parking`: a free car park; `street`: free spaces along a street (decisions.md, 2026-12-02). */
+export type ParkingKind = 'parking' | 'street';
+
 export type ParkingRadius = 500 | 1000 | 2000 | 5000 | 10000;
 
 export type ParkingSort = 'distance' | 'recent' | 'popularity';

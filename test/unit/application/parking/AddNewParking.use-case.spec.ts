@@ -115,6 +115,53 @@ const validRequest = {
 
 describe('AddNewParkingUseCase', () => {
   describe('execute', () => {
+    describe('kind (parking or street spaces)', () => {
+      it('creates a car park by default, and checks duplicates within 50 m', async () => {
+        const { useCase, parkingRepository } = makeUseCase();
+
+        await useCase.execute(validRequest);
+
+        expect(parkingRepository.findNearBy).toHaveBeenCalledWith(
+          expect.anything(),
+          { radius: 50, limit: 1 },
+        );
+        expect(parkingRepository.create.mock.calls[0][0].kind).toBe('parking');
+      });
+
+      it('creates street spaces, refused only within 15 m of another spot', async () => {
+        const { useCase, parkingRepository } = makeUseCase();
+
+        await useCase.execute({ ...validRequest, kind: 'street' });
+
+        expect(parkingRepository.findNearBy).toHaveBeenCalledWith(
+          expect.anything(),
+          { radius: 15, limit: 1 },
+        );
+        expect(parkingRepository.create.mock.calls[0][0].kind).toBe('street');
+      });
+
+      it('keeps the kind when photos are attached', async () => {
+        const { useCase, parkingRepository } = makeUseCase();
+
+        await useCase.execute({
+          ...validRequest,
+          kind: 'street',
+          photos: [
+            {
+              buffer: Buffer.from('x'),
+              mimetype: 'image/jpeg',
+              originalname: 'a.jpg',
+              size: 1,
+            },
+          ],
+        });
+
+        const created = parkingRepository.create.mock.calls[0][0];
+        expect(created.kind).toBe('street');
+        expect(created.photos).toHaveLength(1);
+      });
+    });
+
     it('should refuse a muted person adding a parking with photos, as a whole', async () => {
       const { useCase, ensureNotMuted, parkingRepository, storageService } =
         makeUseCase();

@@ -1,3 +1,4 @@
+import type { ParkingKind } from '../../../domain/types/parking.types';
 import { ApiProperty } from '@nestjs/swagger';
 import { GetParkingDetailsResponse } from '../../../application/parking/GetParkingDetails.use-case';
 import { VoteType } from '../../../domain/types/vote.types';
@@ -105,6 +106,9 @@ export class GetParkingDetailsOutputDTO {
   @ApiProperty({ example: 50 })
   readonly totalSpots: number;
 
+  @ApiProperty({ enum: ['parking', 'street'], example: 'parking' })
+  readonly kind: ParkingKind;
+
   @ApiProperty({
     type: [String],
     example: ['https://cdn.example.com/photo.jpg'],
@@ -154,6 +158,7 @@ export class GetParkingDetailsOutputDTO {
     this.id = parking.id;
     this.name = parking.name;
     this.totalSpots = parking.totalSpots;
+    this.kind = parking.kind;
     this.photos = parking.photos;
     this.photoItems = response.photoItems.map((photo) => ({ ...photo }));
     this.verification = parking.verification

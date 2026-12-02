@@ -1,6 +1,8 @@
 import { plainToInstance, Transform, Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
+  IsOptional,
   IsNumber,
   IsString,
   Max,
@@ -9,7 +11,9 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PARKING_KINDS } from '../../../domain/constants/parking.constants';
+import type { ParkingKind } from '../../../domain/types/parking.types';
 
 class CoordinatesDTO {
   @ApiProperty({ example: 48.8566, minimum: -90, maximum: 90 })
@@ -40,6 +44,15 @@ export class NewParkingInputDto {
   @Min(1)
   @Max(1000)
   totalSpots!: number;
+
+  @ApiPropertyOptional({
+    enum: PARKING_KINDS,
+    default: 'parking',
+    description: 'A free car park, or free spaces along a street.',
+  })
+  @IsOptional()
+  @IsIn(PARKING_KINDS)
+  kind?: ParkingKind;
 
   @ApiProperty({ type: CoordinatesDTO })
   @ValidateNested()
