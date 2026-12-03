@@ -1,4 +1,13 @@
-import { Controller, Delete, Get, HttpCode, Query, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Patch,
+  Query,
+  Res,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import {
   ApiBearerAuth,
@@ -12,6 +21,11 @@ import type { DecodedToken } from '../../application/types/auth.types';
 import { GetUserProfileUseCase } from '../../application/user/GetUserProfile.use-case';
 import { GetLeaderboardUseCase } from '../../application/leaderboard/GetLeaderboard.use-case';
 import { DeleteAccountUseCase } from '../../application/user/DeleteAccount.use-case';
+import { UpdateProfileUseCase } from '../../application/user/UpdateProfile.use-case';
+import {
+  UpdateProfileInputDTO,
+  UpdateProfileOutputDTO,
+} from './dto/UpdateProfile.dto';
 import { RefreshTokenCookie } from '../auth/RefreshTokenCookie';
 import { GetUserProfileOutputDTO } from './dto/GetUserProfile.dto';
 import { GetLeaderboardOutputDTO } from './dto/GetLeaderboard.dto';
@@ -24,6 +38,7 @@ export class UserController {
     private readonly getUserProfileUseCase: GetUserProfileUseCase,
     private readonly getLeaderboardUseCase: GetLeaderboardUseCase,
     private readonly deleteAccountUseCase: DeleteAccountUseCase,
+    private readonly updateProfileUseCase: UpdateProfileUseCase,
     private readonly refreshCookie: RefreshTokenCookie,
   ) {}
 
@@ -36,6 +51,28 @@ export class UserController {
     });
 
     return new GetUserProfileOutputDTO(response);
+  }
+
+  @Patch('me')
+  @ApiOperation({
+    summary:
+      'Edit the authenticated profile: username, removing the (Google) photo',
+  })
+  @ApiResponse({ status: 200, type: UpdateProfileOutputDTO })
+  @ApiResponse({
+    status: 409,
+    description: 'Username already taken (case ignored)',
+  })
+  async updateMe(
+    @GetUser() user: DecodedToken,
+    @Body() body: UpdateProfileInputDTO,
+  ) {
+    const response = await this.updateProfileUseCase.execute({
+      userId: user.userId,
+      username: body.username,
+      removePhoto: body.removePhoto,
+    });
+    return new UpdateProfileOutputDTO(response);
   }
 
   @Delete('me')

@@ -6,6 +6,7 @@ export interface UserRow {
   id: string;
   username: string;
   email: string | null;
+  photoUrl?: string | null;
   points: number;
   createdAt: Date;
 }
@@ -40,6 +41,11 @@ export class UserBuilder {
 
   withEmail(email: string | null): this {
     this.row.email = email;
+    return this;
+  }
+
+  withPhoto(photoUrl: string): this {
+    this.row.photoUrl = photoUrl;
     return this;
   }
 

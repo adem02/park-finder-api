@@ -33,7 +33,7 @@ const makeUserRepository = (
   findById: jest.fn(),
   findByUsername: jest.fn(),
   create: jest.fn(),
-  updateById: jest.fn(),
+  updateProfile: jest.fn(),
   deleteById: jest.fn(),
   anonymize: jest.fn(),
   updatePointsById: jest.fn(),

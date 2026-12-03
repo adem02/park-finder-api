@@ -5,6 +5,7 @@ interface UserModel {
   id: string;
   username: string;
   email: string | null;
+  photoUrl?: string | null;
   points: number;
   createdAt: Date;
   updatedAt: Date | null;
@@ -18,6 +19,7 @@ export class UserMapper {
       id: model.id,
       username: model.username,
       email: model.email ?? undefined,
+      photoUrl: model.photoUrl ?? undefined,
       pointsBalance,
       createdAt: model.createdAt,
       updatedAt: model.updatedAt ?? undefined,

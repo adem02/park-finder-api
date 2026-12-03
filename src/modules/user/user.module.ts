@@ -21,6 +21,7 @@ import { GetLeaderboardUseCase } from '../../application/leaderboard/GetLeaderbo
 import { AwardPointsUseCase } from '../../application/points/AwardPoints.use-case';
 import { CheckBadgesUseCase } from '../../application/badge/CheckBadges.use-case';
 import { DeleteAccountUseCase } from '../../application/user/DeleteAccount.use-case';
+import { UpdateProfileUseCase } from '../../application/user/UpdateProfile.use-case';
 import { RefreshTokenCookie } from '../auth/RefreshTokenCookie';
 
 @Module({
@@ -44,6 +45,7 @@ import { RefreshTokenCookie } from '../auth/RefreshTokenCookie';
     CheckBadgesUseCase,
     AwardPointsUseCase,
     DeleteAccountUseCase,
+    UpdateProfileUseCase,
     RefreshTokenCookie,
   ],
   exports: [AwardPointsUseCase, CheckBadgesUseCase, GetLeaderboardUseCase],
