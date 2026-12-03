@@ -1,5 +1,6 @@
 import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import appConfig from './config/app.config';
@@ -22,6 +23,8 @@ export function configureApp(app: INestApplication): void {
   }
 
   app.use(requestLogging(new Logger('HTTP')));
+  // gzip for JSON answers above 1 KB: nothing in front of the container compresses them (Scaleway).
+  app.use(compression());
   app.use(cookieParser());
 
   app.use(helmet());
