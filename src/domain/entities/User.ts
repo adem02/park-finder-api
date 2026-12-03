@@ -31,19 +31,7 @@ export class User {
   ) {}
 
   static create(params: UserParams): User {
-    if (
-      params.username.length < USERNAME_MIN_LENGTH ||
-      params.username.length > USERNAME_MAX_LENGTH
-    ) {
-      throw new InvalidUsernameLengthException(
-        'Username must be between 3 and 50 characters.',
-      );
-    }
-
-    // Same answer as a taken username: "not available", without telling which names are reserved.
-    if (UsernamePolicy.isReserved(params.username)) {
-      throw new UsernameAlreadyTakenException('Username not available');
-    }
+    User.assertValidUsername(params.username);
 
     return new User(
       params.id,
@@ -66,6 +54,36 @@ export class User {
       params.email,
       params.photoUrl,
     );
+  }
+
+  /** Same rules as at sign-up (length, reserved names); the name is taken as given (trimmed by the caller). */
+  rename(username: string): User {
+    User.assertValidUsername(username);
+    return new User(
+      this.id,
+      username,
+      this.pointsBalance,
+      this.createdAt,
+      this.updatedAt,
+      this.email,
+      this.photoUrl,
+    );
+  }
+
+  private static assertValidUsername(username: string): void {
+    if (
+      username.length < USERNAME_MIN_LENGTH ||
+      username.length > USERNAME_MAX_LENGTH
+    ) {
+      throw new InvalidUsernameLengthException(
+        'Username must be between 3 and 50 characters.',
+      );
+    }
+
+    // Same answer as a taken username: "not available", without telling which names are reserved.
+    if (UsernamePolicy.isReserved(username)) {
+      throw new UsernameAlreadyTakenException('Username not available');
+    }
   }
 
   /** A deleted (anonymized) account: its row stays, but nobody is behind it any more. */

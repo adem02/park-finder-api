@@ -1,12 +1,22 @@
 import { User } from '../../domain/entities/User';
 import { UserStats } from '../../domain/types/user.types';
 
+export interface ProfileChanges {
+  username?: string;
+  removePhoto?: boolean;
+}
+
 export interface UserRepository {
   findById(id: string): Promise<User | null>;
+  /** Case-insensitive: « Ahmed » and « ahmed » are the same username. */
   findByUsername(username: string): Promise<User | null>;
   findByEmail(email: string): Promise<User | null>;
   create(user: User): Promise<void>;
-  updateById(id: string, updatedUser: User): Promise<void>;
+  /**
+   * Edits what the person can change about themselves: the username, and removing the photo
+   * (Google's). Throws UsernameAlreadyTakenException if another account took the name meanwhile.
+   */
+  updateProfile(id: string, changes: ProfileChanges): Promise<void>;
   updatePointsById(id: string, points: number): Promise<void>;
   /** Takes points back, never below 0. */
   withdrawPointsById(id: string, points: number): Promise<void>;

@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { count, eq, sql } from 'drizzle-orm';
-import { UserRepository } from '../../../application/gateway/User.repository';
+import type {
+  ProfileChanges,
+  UserRepository,
+} from '../../../application/gateway/User.repository';
+import { UsernameAlreadyTakenException } from '../../../domain/exceptions/UsernameAlreadyTaken.exception';
 import { User } from '../../../domain/entities/User';
 import { UserStats } from '../../../domain/types/user.types';
 import { DrizzleService } from '../drizzle/Drizzle.service';
@@ -18,6 +22,19 @@ import {
 } from '../drizzle/schema';
 import { DELETED_USERNAME_PREFIX } from '../../../domain/constants/user.constants';
 import { UserMapper } from '../mapper/User.mapper';
+
+/** PostgreSQL unique_violation (23505), as raised by node-postgres, possibly wrapped by Drizzle. */
+const isUniqueViolation = (error: unknown): boolean => {
+  const codeOf = (value: unknown) =>
+    typeof value === 'object' && value !== null && 'code' in value
+      ? value.code
+      : undefined;
+  const cause =
+    typeof error === 'object' && error !== null && 'cause' in error
+      ? error.cause
+      : undefined;
+  return codeOf(error) === '23505' || codeOf(cause) === '23505';
+};
 
 @Injectable()
 export class DrizzleUserRepository implements UserRepository {
@@ -37,7 +54,7 @@ export class DrizzleUserRepository implements UserRepository {
     const [row] = await this.drizzleService.db
       .select()
       .from(users)
-      .where(eq(users.username, username))
+      .where(sql`lower(${users.username}) = lower(${username})`)
       .limit(1);
 
     return row ? UserMapper.toDomain(row) : null;
@@ -64,8 +81,22 @@ export class DrizzleUserRepository implements UserRepository {
     });
   }
 
-  updateById(_id: string, _updatedUser: User): Promise<void> {
-    throw new Error('Method not implemented.');
+  async updateProfile(id: string, changes: ProfileChanges): Promise<void> {
+    const set = {
+      ...(changes.username !== undefined && { username: changes.username }),
+      ...(changes.removePhoto && { photoUrl: null }),
+    };
+    if (Object.keys(set).length === 0) return;
+    try {
+      await this.drizzleService.db
+        .update(users)
+        .set({ ...set, updatedAt: new Date() })
+        .where(eq(users.id, id));
+    } catch (error) {
+      // Two people taking the same name at once: the unique constraint decides.
+      if (isUniqueViolation(error)) throw new UsernameAlreadyTakenException();
+      throw error;
+    }
   }
 
   async deleteById(id: string): Promise<void> {
