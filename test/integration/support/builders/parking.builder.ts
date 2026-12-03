@@ -58,6 +58,11 @@ export class ParkingBuilder {
     return this;
   }
 
+  withCreatedAt(createdAt: Date): this {
+    this.row.createdAt = createdAt;
+    return this;
+  }
+
   withKind(kind: ParkingKind): this {
     this.row.kind = kind;
     return this;

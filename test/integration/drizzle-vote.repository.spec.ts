@@ -73,6 +73,25 @@ describe('DrizzleVoteRepository (integration)', () => {
     });
   });
 
+  describe('countByParkingId', () => {
+    it('counts up and down votes in the database, 0 when there are none', async () => {
+      const parking = await factory.parking().create();
+      const other = await factory.parking().create();
+      await factory.vote().forParking(parking.id).withType('UPVOTE').create();
+      await factory.vote().forParking(parking.id).withType('UPVOTE').create();
+      await factory.vote().forParking(parking.id).withType('DOWNVOTE').create();
+
+      expect(await repository.countByParkingId(parking.id)).toEqual({
+        upvotes: 2,
+        downvotes: 1,
+      });
+      expect(await repository.countByParkingId(other.id)).toEqual({
+        upvotes: 0,
+        downvotes: 0,
+      });
+    });
+  });
+
   describe('update', () => {
     it('changes the vote type', async () => {
       const parking = await factory.parking().create();

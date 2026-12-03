@@ -2,6 +2,9 @@ import { RefreshTokenUseCase } from '../../../../src/application/auth/RefreshTok
 import { InvalidRefreshTokenException } from '../../../../src/domain/exceptions/InvalidRefreshToken.exception';
 import type { Logger } from '../../../../src/common/interfaces/Logger';
 import type { RefreshTokenRepository } from '../../../../src/application/gateway/RefreshToken.repository';
+import type { UserRepository } from '../../../../src/application/gateway/User.repository';
+import { User } from '../../../../src/domain/entities/User';
+import { PointsBalanceVO } from '../../../../src/domain/value-objects/PointsBalance.vo';
 import {
   SESSION_TOKENS,
   makeSessionIssuer,
@@ -58,7 +61,30 @@ describe('RefreshTokenUseCase', () => {
       'family-1',
       NOW,
     );
-    expect(result).toBe(SESSION_TOKENS);
+    expect(result).toEqual({ ...SESSION_TOKENS, user: null });
+  });
+
+  it('should return who the session belongs to, so the app skips /users/me', async () => {
+    const user = User.reconstitute({
+      id: 'user-1',
+      username: 'camille_r',
+      email: 'camille@example.com',
+      pointsBalance: PointsBalanceVO.create(0),
+      createdAt: NOW,
+    });
+    const users = { findById: jest.fn().mockResolvedValue(user) };
+    const useCase = new RefreshTokenUseCase(
+      makeRefreshTokenRepository(),
+      makeOpaqueTokenService(),
+      makeSessionIssuer(),
+      makeLogger(),
+      users as unknown as UserRepository,
+    );
+
+    const result = await useCase.execute({ refreshToken: 'raw-token' });
+
+    expect(users.findById).toHaveBeenCalledWith('user-1');
+    expect(result).toEqual({ ...SESSION_TOKENS, user });
   });
 
   it('should reject an unknown token', async () => {

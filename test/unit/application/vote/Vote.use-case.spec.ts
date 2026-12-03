@@ -49,6 +49,7 @@ const makeVoteRepository = (
   findByParkingId: jest.fn(),
   create: jest.fn().mockResolvedValue(undefined),
   update: jest.fn().mockResolvedValue(undefined),
+  countByParkingId: jest.fn().mockResolvedValue({ upvotes: 0, downvotes: 0 }),
   cancelByParkingIdAndUserId: jest.fn(),
   ...overrides,
 });

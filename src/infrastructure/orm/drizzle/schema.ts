@@ -180,6 +180,8 @@ export const parkings = pgTable(
   },
   (table) => [
     index('parkings_location_idx').using('gist', table.location),
+    // A person's parkings (profile, badges, account deletion): audit Slow 4G, lot 3.
+    index('parkings_addedById_idx').on(table.addedById),
     ...moderationChecks('parkings', table, 'to_verify'),
     // Totally free: no condition (FreeConditionsVO enforces the rest).
     check(
@@ -246,6 +248,8 @@ export const availabilityReports = pgTable(
       table.reportedAt.desc(),
     ),
     index('availability_reports_expiresAt_idx').on(table.expiresAt),
+    // A person's reports (profile stats, account deletion).
+    index('availability_reports_reportedById_idx').on(table.reportedById),
   ],
 );
 
@@ -275,6 +279,8 @@ export const votes = pgTable(
       table.parkingId,
       table.votedById,
     ),
+    // A person's votes (profile stats): the unique key starts with the parking, not the voter.
+    index('votes_votedById_idx').on(table.votedById),
   ],
 );
 
@@ -305,6 +311,8 @@ export const comments = pgTable(
       table.parkingId,
       table.createdAt.desc(),
     ),
+    // A person's comments (account deletion, moderation of an author).
+    index('comments_authorId_idx').on(table.authorId),
     ...moderationChecks('comments', table),
   ],
 );

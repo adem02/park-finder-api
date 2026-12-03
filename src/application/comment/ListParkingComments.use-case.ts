@@ -40,7 +40,13 @@ export class ListParkingCommentsUseCase {
   async execute(
     request: ListParkingCommentsRequest,
   ): Promise<ListParkingCommentsResponse> {
-    const parking = await this.parkingRepository.findById(request.parkingId);
+    // The parking and who is asking, read together: one round trip less (audit Slow 4G, lot 3).
+    const [parking, actor] = await Promise.all([
+      this.parkingRepository.findById(request.parkingId),
+      request.viewerId
+        ? this.resolveActor.execute({ userId: request.viewerId })
+        : Promise.resolve(null),
+    ]);
 
     if (!parking) {
       throw new ResourceNotFoundException(
@@ -49,10 +55,6 @@ export class ListParkingCommentsUseCase {
     }
 
     const limit = this.normalizeLimit(request.limit);
-
-    const actor = request.viewerId
-      ? await this.resolveActor.execute({ userId: request.viewerId })
-      : null;
     const results = await this.commentRepository.findPageByParkingId(
       request.parkingId,
       request.cursor ?? null,

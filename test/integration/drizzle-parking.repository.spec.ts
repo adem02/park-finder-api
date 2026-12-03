@@ -75,6 +75,132 @@ describe('DrizzleParkingRepository (integration)', () => {
     });
   });
 
+  describe('findNearByWithDetails (one query, filters before the limit)', () => {
+    const north = (meters: number) => ({
+      lat: REIMS_CENTER.lat + meters * 0.000009,
+      lng: REIMS_CENTER.lng,
+    });
+    const at = (meters: number, spots: number) =>
+      factory
+        .parking()
+        .withTotalSpots(spots)
+        .withCoordinates(north(meters).lat, north(meters).lng)
+        .create();
+    const center = () =>
+      CoordinatesVO.create(REIMS_CENTER.lat, REIMS_CENTER.lng);
+
+    it('returns score, latest report and distance, nearest first', async () => {
+      const near = await at(10, 5);
+      const far = await at(200, 5);
+      for (const type of ['UPVOTE', 'UPVOTE', 'DOWNVOTE'] as const) {
+        await factory.vote().forParking(near.id).withType(type).create();
+      }
+      await factory
+        .availabilityReport()
+        .forParking(near.id)
+        .withAvailableSpots(3)
+        .reportedAt(new Date())
+        .create();
+
+      const items = await repository.findNearByWithDetails(center(), {
+        radius: 1000,
+      });
+
+      expect(items.map((item) => item.parking.id)).toEqual([near.id, far.id]);
+      expect(items[0]?.score.upvotes).toBe(2);
+      expect(items[0]?.score.downvotes).toBe(1);
+      expect(items[0]?.latestReport?.availableSpots).toBe(3);
+      expect(items[0]?.distanceMeters).toBeGreaterThan(5);
+      expect(items[1]?.latestReport).toBeNull();
+    });
+
+    it('applies minSpots before the limit: a bigger parking further away is still found', async () => {
+      await at(10, 3);
+      await at(20, 3);
+      const big = await at(300, 30);
+
+      const items = await repository.findNearByWithDetails(center(), {
+        radius: 1000,
+        limit: 2,
+        minSpots: 10,
+      });
+
+      expect(items.map((item) => item.parking.id)).toEqual([big.id]);
+    });
+
+    it('keeps only verified parkings (net score above 10) when asked', async () => {
+      await at(10, 5);
+      const verified = await at(50, 5);
+      for (let i = 0; i < 11; i += 1) {
+        await factory
+          .vote()
+          .forParking(verified.id)
+          .withType('UPVOTE')
+          .create();
+      }
+
+      const items = await repository.findNearByWithDetails(center(), {
+        radius: 1000,
+        verified: true,
+      });
+
+      expect(items.map((item) => item.parking.id)).toEqual([verified.id]);
+    });
+
+    it('keeps only parkings with free spots in a fresh report when asked', async () => {
+      const fresh = await at(10, 5);
+      const full = await at(20, 5);
+      const old = await at(30, 5);
+      await at(40, 5); // no report at all
+      await factory
+        .availabilityReport()
+        .forParking(fresh.id)
+        .withAvailableSpots(2)
+        .reportedAt(new Date())
+        .create();
+      await factory
+        .availabilityReport()
+        .forParking(full.id)
+        .withAvailableSpots(0)
+        .reportedAt(new Date())
+        .create();
+      await factory
+        .availabilityReport()
+        .forParking(old.id)
+        .withAvailableSpots(4)
+        .reportedAt(new Date(Date.now() - 60 * 60_000))
+        .create();
+
+      const items = await repository.findNearByWithDetails(center(), {
+        radius: 1000,
+        available: true,
+      });
+
+      expect(items.map((item) => item.parking.id)).toEqual([fresh.id]);
+    });
+  });
+
+  describe('findByUserId', () => {
+    it('keeps only the most recent ones when a limit is given, with their score', async () => {
+      const owner = await factory.user().create();
+      await factory
+        .parking()
+        .addedBy(owner.id)
+        .withCreatedAt(new Date(Date.now() - 86_400_000))
+        .create();
+      const newest = await factory.parking().addedBy(owner.id).create();
+      await factory.vote().forParking(newest.id).withType('UPVOTE').create();
+
+      const all = await repository.findByUserId(owner.id);
+      const recent = await repository.findByUserId(owner.id, 1);
+
+      expect(all).toHaveLength(2);
+      expect(recent.map((item) => item.parking.id)).toEqual([newest.id]);
+      expect(recent[0]?.votesCount).toBe(1);
+      expect(recent[0]?.score.upvotes).toBe(1);
+    });
+  });
+
   describe('deleteById', () => {
     it('removes the parking', async () => {
       const created = await factory.parking().create();

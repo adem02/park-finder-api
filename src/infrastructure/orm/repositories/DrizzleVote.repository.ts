@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { VoteRepository } from '../../../application/gateway';
+import type { VoteCounts } from '../../../application/gateway/Vote.repository';
 import { Vote } from '../../../domain/entities/Vote';
 import { ResourceNotFoundException } from '../../../domain/exceptions/ResourceNotFound.exception';
 import { DrizzleService } from '../drizzle/Drizzle.service';
@@ -22,6 +23,18 @@ export class DrizzleVoteRepository implements VoteRepository {
       .limit(1);
 
     return row ? VoteMapper.toDomain(row) : null;
+  }
+
+  async countByParkingId(parkingId: string): Promise<VoteCounts> {
+    const [row] = await this.drizzleService.db
+      .select({
+        upvotes: sql<number>`count(*) filter (where ${votes.voteType} = 'UPVOTE')::int`,
+        downvotes: sql<number>`count(*) filter (where ${votes.voteType} = 'DOWNVOTE')::int`,
+      })
+      .from(votes)
+      .where(eq(votes.parkingId, parkingId));
+
+    return { upvotes: row?.upvotes ?? 0, downvotes: row?.downvotes ?? 0 };
   }
 
   async findByParkingId(parkingId: string): Promise<Vote[]> {
