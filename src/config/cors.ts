@@ -13,6 +13,13 @@ export function parseCorsOrigins(value: string): string[] {
  * `Access-Control-Allow-Origin: *` with credentials. `*` is tolerated outside production
  * by reflecting the caller's origin, and rejected in production.
  */
+/**
+ * How long the browser may reuse a preflight answer (OPTIONS). Without it Chrome keeps it 5 s, so
+ * nearly every authenticated call cost one more round trip (≈ 2 s on Slow 4G). Chrome caps it at
+ * 2 h, Firefox at 24 h.
+ */
+export const CORS_PREFLIGHT_MAX_AGE_SECONDS = 86_400;
+
 export function buildCorsOptions(
   corsOrigin: string,
   nodeEnv: string,
@@ -27,7 +34,11 @@ export function buildCorsOptions(
   }
 
   return {
-    options: { origin: allowsAnyOrigin ? true : origins, credentials: true },
+    options: {
+      origin: allowsAnyOrigin ? true : origins,
+      credentials: true,
+      maxAge: CORS_PREFLIGHT_MAX_AGE_SECONDS,
+    },
     allowsAnyOrigin,
   };
 }
