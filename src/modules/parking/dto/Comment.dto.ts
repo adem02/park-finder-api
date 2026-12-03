@@ -15,6 +15,17 @@ class CommentAuthorDto {
   photoUrl?: string;
 }
 
+class ContentModerationDto {
+  @ApiProperty({
+    enum: ['inappropriate', 'personal_data', 'spam', 'other'],
+    description: 'Why the team hid it',
+  })
+  reason!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  note!: string | null;
+}
+
 export class CommentResponseDto {
   @ApiProperty({ example: 'a1b2c3d4-...' })
   readonly id: string;
@@ -31,6 +42,14 @@ export class CommentResponseDto {
   @ApiProperty({ required: false })
   readonly updatedAt?: Date;
 
+  @ApiProperty({
+    type: ContentModerationDto,
+    nullable: true,
+    description:
+      'Hidden by the team (only its author and the team receive it). Null when visible.',
+  })
+  readonly moderation: ContentModerationDto | null;
+
   constructor(comment: Comment) {
     const { author } = comment;
     this.id = comment.id;
@@ -42,5 +61,8 @@ export class CommentResponseDto {
     };
     this.createdAt = comment.createdAt;
     this.updatedAt = comment.updatedAt;
+    this.moderation = comment.moderation
+      ? { reason: comment.moderation.reason, note: comment.moderation.note }
+      : null;
   }
 }

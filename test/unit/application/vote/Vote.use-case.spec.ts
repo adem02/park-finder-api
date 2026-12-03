@@ -49,6 +49,7 @@ const makeVoteRepository = (
   findByParkingId: jest.fn(),
   create: jest.fn().mockResolvedValue(undefined),
   update: jest.fn().mockResolvedValue(undefined),
+  countByParkingId: jest.fn().mockResolvedValue({ upvotes: 0, downvotes: 0 }),
   cancelByParkingIdAndUserId: jest.fn(),
   ...overrides,
 });
@@ -60,7 +61,7 @@ const makeUserRepository = (
   findByUsername: jest.fn(),
   findByEmail: jest.fn(),
   create: jest.fn(),
-  updateById: jest.fn(),
+  updateProfile: jest.fn(),
   updatePointsById: jest.fn().mockResolvedValue(undefined),
   withdrawPointsById: jest.fn(),
   deleteById: jest.fn(),

@@ -11,10 +11,16 @@ import type { UserRepository } from '../../../../src/application/gateway/User.re
 import type { BadgeRepository } from '../../../../src/application/gateway/Badge.repository';
 import type { LeaderboardRepository } from '../../../../src/application/gateway/Leaderboard.repository';
 import type { ParkingRepository } from '../../../../src/application/gateway/Parking.repository';
+import type { ContentReportRepository } from '../../../../src/application/gateway/ContentReport.repository';
 import type { UserStats } from '../../../../src/domain/types/user.types';
 import type { ParkingWithScore } from '../../../../src/domain/types/parking.types';
 import { ResolveActorUseCase } from '../../../../src/application/auth/ResolveActor.use-case';
 import { ActorVO } from '../../../../src/domain/value-objects/Actor.vo';
+import type {
+  ModeratedContentRepository,
+  SanctionRepository,
+} from '../../../../src/application/gateway';
+import { Sanction } from '../../../../src/domain/entities/Sanction';
 import { RoleVO } from '../../../../src/domain/value-objects/Role.vo';
 
 const makeUser = () =>
@@ -53,7 +59,7 @@ const makeUserRepository = (
   findByUsername: jest.fn(),
   findByEmail: jest.fn(),
   create: jest.fn(),
-  updateById: jest.fn(),
+  updateProfile: jest.fn(),
   deleteById: jest.fn(),
   anonymize: jest.fn(),
   updatePointsById: jest.fn(),
@@ -109,6 +115,7 @@ const makeUseCase = (
     leaderboard?: Partial<jest.Mocked<LeaderboardRepository>>;
     parking?: Partial<jest.Mocked<ParkingRepository>>;
     role?: string | null;
+    sanctions?: Sanction[];
   } = {},
 ) => {
   const userRepository = makeUserRepository(overrides.user);
@@ -117,6 +124,9 @@ const makeUseCase = (
     overrides.leaderboard,
   );
   const parkingRepository = makeParkingRepository(overrides.parking);
+  const contentReportRepository = {
+    countPendingContents: jest.fn().mockResolvedValue(3),
+  } as unknown as jest.Mocked<ContentReportRepository>;
   const resolveActor = {
     execute: jest
       .fn()
@@ -125,16 +135,27 @@ const makeUseCase = (
       ),
   } as unknown as ResolveActorUseCase;
 
+  const sanctionRepository = {
+    findNotLifted: jest.fn().mockResolvedValue(overrides.sanctions ?? []),
+  } as unknown as jest.Mocked<SanctionRepository>;
+  const moderatedContentRepository = {
+    findDecidedContentsOf: jest.fn().mockResolvedValue([]),
+  } as unknown as jest.Mocked<ModeratedContentRepository>;
+
   const useCase = new GetUserProfileUseCase(
     userRepository,
     badgeRepository,
     leaderboardRepository,
     parkingRepository,
+    contentReportRepository,
+    sanctionRepository,
+    moderatedContentRepository,
     resolveActor,
   );
 
   return {
     useCase,
+    contentReportRepository,
     userRepository,
     badgeRepository,
     leaderboardRepository,
@@ -161,6 +182,35 @@ describe('GetUserProfileUseCase', () => {
       expect(result.actor.role.name).toBe('moderator');
       expect(result.actor.can('comment.hide')).toBe(true);
     });
+
+    it('should count no pending reports for a plain user (not team)', async () => {
+      const { useCase, contentReportRepository } = makeUseCase();
+
+      const result = await useCase.execute({ userId: 'user-1' });
+
+      expect(result.pendingReports).toBeNull();
+      expect(
+        contentReportRepository.countPendingContents,
+      ).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['moderator', ['user']],
+      ['admin', ['user', 'moderator']],
+      ['super_admin', ['user', 'moderator', 'admin']],
+    ] as const)(
+      'should count the reports a %s may decide on (authors: %j)',
+      async (role, authorRoles) => {
+        const { useCase, contentReportRepository } = makeUseCase({ role });
+
+        const result = await useCase.execute({ userId: 'user-1' });
+
+        expect(result.pendingReports).toBe(3);
+        expect(
+          contentReportRepository.countPendingContents,
+        ).toHaveBeenCalledWith(authorRoles);
+      },
+    );
 
     it('should throw ResourceNotFoundException when user does not exist', async () => {
       const { useCase } = makeUseCase({

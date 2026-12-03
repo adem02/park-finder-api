@@ -3,7 +3,10 @@ import {
   APP_LOGGER,
   OPAQUE_TOKEN_SERVICE,
   REFRESH_TOKEN_REPOSITORY,
+  USER_REPOSITORY,
 } from '../../common/constants/injection-tokens.constants';
+import type { User } from '../../domain/entities/User';
+import type { UserRepository } from '../gateway/User.repository';
 import type { Logger } from '../../common/interfaces/Logger';
 import { InvalidRefreshTokenException } from '../../domain/exceptions/InvalidRefreshToken.exception';
 import type { OpaqueTokenService } from '../gateway/OpaqueToken.service';
@@ -16,7 +19,13 @@ export interface RefreshTokenRequest {
   refreshToken: string;
 }
 
-export type RefreshTokenResponse = SessionTokens;
+export type RefreshTokenResponse = SessionTokens & {
+  /**
+   * Who the session belongs to (short profile): the app resumes the session in one round trip,
+   * without asking /users/me first (audit Slow 4G, lot 3). Null if the account vanished meanwhile.
+   */
+  user: User | null;
+};
 
 /**
  * Exchanges a refresh token for a new token pair (rotation).
@@ -32,6 +41,8 @@ export class RefreshTokenUseCase {
     private readonly sessionIssuer: SessionIssuer,
     @Inject(APP_LOGGER)
     private readonly logger: Logger,
+    @Inject(USER_REPOSITORY)
+    private readonly users?: UserRepository,
   ) {}
 
   async execute(request: RefreshTokenRequest): Promise<RefreshTokenResponse> {
@@ -66,6 +77,10 @@ export class RefreshTokenUseCase {
       throw new InvalidRefreshTokenException();
     }
 
-    return this.sessionIssuer.continue(stored.userId, stored.familyId, now);
+    const [tokens, user] = await Promise.all([
+      this.sessionIssuer.continue(stored.userId, stored.familyId, now),
+      this.users?.findById(stored.userId) ?? Promise.resolve(null),
+    ]);
+    return { ...tokens, user };
   }
 }

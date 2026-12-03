@@ -4,6 +4,10 @@ import { Parking } from '../../../domain/entities/Parking';
 import { PointsBalanceVO } from '../../../domain/value-objects/PointsBalance.vo';
 import { UserMapper } from './User.mapper';
 import { ParkingMapper } from './Parking.mapper';
+import {
+  ModerationDecisionMapper,
+  type ModerationColumns,
+} from './ModerationDecision.mapper';
 
 interface UserModel {
   id: string;
@@ -36,6 +40,13 @@ interface CommentModel {
   updatedAt: Date | null;
   author?: UserModel | null;
   parking?: ParkingModel | null;
+  /** Read with the comment row; absent when built by hand (then visible). */
+  status?: ModerationColumns['status'];
+  moderatedById?: ModerationColumns['moderatedById'];
+  moderatedByRole?: ModerationColumns['moderatedByRole'];
+  moderatedAt?: ModerationColumns['moderatedAt'];
+  moderationReason?: ModerationColumns['moderationReason'];
+  moderationNote?: ModerationColumns['moderationNote'];
 }
 
 export class CommentMapper {
@@ -60,6 +71,16 @@ export class CommentMapper {
       author,
       createdAt: model.createdAt,
       updatedAt: model.updatedAt ?? undefined,
+      moderation: model.status
+        ? ModerationDecisionMapper.toDomain({
+            status: model.status,
+            moderatedById: model.moderatedById ?? null,
+            moderatedByRole: model.moderatedByRole ?? null,
+            moderatedAt: model.moderatedAt ?? null,
+            moderationReason: model.moderationReason ?? null,
+            moderationNote: model.moderationNote ?? null,
+          })
+        : null,
     });
   }
 }

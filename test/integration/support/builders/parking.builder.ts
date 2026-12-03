@@ -3,11 +3,13 @@ import { sql } from 'drizzle-orm';
 import { DrizzleService } from '../../../../src/infrastructure/orm/drizzle/Drizzle.service';
 import { parkings } from '../../../../src/infrastructure/orm/drizzle/schema';
 import { UserBuilder } from './user.builder';
+import type { ParkingKind } from '../../../../src/domain/types/parking.types';
 
 export interface ParkingRow {
   id: string;
   name: string;
   totalSpots: number;
+  kind: ParkingKind;
   photos: string[] | null;
   latitude: number;
   longitude: number;
@@ -32,6 +34,7 @@ export class ParkingBuilder {
       id: randomUUID(),
       name: `Parking ${randomUUID().slice(0, 8)}`,
       totalSpots: 50,
+      kind: 'parking',
       photos: null,
       latitude: DEFAULT_LATITUDE,
       longitude: DEFAULT_LONGITUDE,
@@ -52,6 +55,16 @@ export class ParkingBuilder {
 
   withTotalSpots(totalSpots: number): this {
     this.row.totalSpots = totalSpots;
+    return this;
+  }
+
+  withCreatedAt(createdAt: Date): this {
+    this.row.createdAt = createdAt;
+    return this;
+  }
+
+  withKind(kind: ParkingKind): this {
+    this.row.kind = kind;
     return this;
   }
 

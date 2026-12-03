@@ -5,9 +5,13 @@ import {
   PARKING_NAME_MAX_LENGTH,
   PARKING_TOTAL_SPOTS_MAX,
   PARKING_MAX_PHOTOS,
+  DEFAULT_PARKING_KIND,
 } from '../constants/parking.constants';
+import type { ParkingKind } from '../types/parking.types';
+import { FreeConditionsVO } from '../value-objects/FreeConditions.vo';
 import { CoordinatesVO } from '../value-objects/Coordinates.vo';
 import { User } from './User';
+import { ModerationDecisionVO } from '../value-objects/ModerationDecision.vo';
 import { InvalidParkingNameLengthException } from '../exceptions/InvalidParkingNameLength.exception';
 import { InvalidParkingTotalSpotsException } from '../exceptions/InvalidParkingTotalSpots.exception';
 import { ParkingPhotosMaxLengthExceededException } from '../exceptions/ParkingPhotosMaxLengthExceeded.exception';
@@ -21,6 +25,12 @@ interface ParkingParams {
   addedBy: User;
   createdAt: Date;
   updatedAt?: Date;
+  /** The decision marking it "à vérifier"; absent when not. */
+  verification?: ModerationDecisionVO | null;
+  /** Car park or street spaces; `parking` when not given (rows read without it). */
+  kind?: ParkingKind;
+  /** Totally or partially free; totally free when not given. */
+  freeConditions?: FreeConditionsVO;
 }
 
 export class Parking {
@@ -33,7 +43,15 @@ export class Parking {
     readonly addedBy: User,
     readonly createdAt: Date,
     readonly updatedAt?: Date,
+    readonly verification: ModerationDecisionVO | null = null,
+    readonly kind: ParkingKind = DEFAULT_PARKING_KIND,
+    readonly freeConditions: FreeConditionsVO = FreeConditionsVO.free(),
   ) {}
+
+  /** Marked "à vérifier" by the team: still shown everywhere, with the reason (PR 7b). */
+  isToVerify(): boolean {
+    return this.verification !== null;
+  }
 
   static create(params: ParkingParams) {
     if (
@@ -63,6 +81,9 @@ export class Parking {
       params.addedBy,
       params.createdAt,
       params.updatedAt,
+      null,
+      params.kind ?? DEFAULT_PARKING_KIND,
+      params.freeConditions ?? FreeConditionsVO.free(),
     );
   }
 
@@ -76,6 +97,9 @@ export class Parking {
       params.addedBy,
       params.createdAt,
       params.updatedAt,
+      params.verification ?? null,
+      params.kind ?? DEFAULT_PARKING_KIND,
+      params.freeConditions ?? FreeConditionsVO.free(),
     );
   }
 
@@ -114,6 +138,9 @@ export class Parking {
       this.addedBy,
       this.createdAt,
       this.updatedAt,
+      this.verification,
+      this.kind,
+      this.freeConditions,
     );
   }
 }

@@ -57,14 +57,21 @@ export class ReportContentUseCase {
     }
   }
 
-  /** Loads the target (404 if missing or not on this parking) and returns who posted it. */
+  /**
+   * Loads the target (404 if missing, not on this parking, or hidden: the team already decided, and
+   * a hidden content is not shown to the public) and returns who posted it.
+   */
   private async authorOf(target: ContentReportTarget): Promise<string> {
     const parking = await this.parkings.findById(target.parkingId);
     if (!parking) throw this.notFound('Parking', target.parkingId);
 
     if (target.kind === 'comment') {
       const comment = await this.comments.findById(target.commentId);
-      if (!comment || comment.parking.id !== target.parkingId) {
+      if (
+        !comment ||
+        comment.parking.id !== target.parkingId ||
+        comment.isHidden()
+      ) {
         throw this.notFound('Comment', target.commentId);
       }
       return comment.author.id;
@@ -72,7 +79,7 @@ export class ReportContentUseCase {
 
     if (target.kind === 'photo') {
       const photo = await this.photos.findById(target.photoId);
-      if (!photo || photo.parkingId !== target.parkingId) {
+      if (!photo || photo.parkingId !== target.parkingId || photo.moderation) {
         throw this.notFound('Photo', target.photoId);
       }
       return photo.addedById;

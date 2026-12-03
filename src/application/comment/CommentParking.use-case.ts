@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EnsureNotMutedUseCase } from '../sanction/EnsureNotMuted.use-case';
 import {
   COMMENT_REPOSITORY,
   PARKING_REPOSITORY,
@@ -27,10 +28,13 @@ export class CommentParkingUseCase {
     @Inject(COMMENT_REPOSITORY)
     private readonly commentRepository: CommentRepository,
     @Inject(USER_REPOSITORY) private readonly userRepository: UserRepository,
+    private readonly ensureNotMuted: EnsureNotMutedUseCase,
   ) {}
 
   async execute(request: CommentParkingRequest): Promise<void> {
     const { userId, parkingId, content } = request;
+    // A muted person cannot comment, whatever the client (threat C1).
+    await this.ensureNotMuted.execute(userId);
 
     const [user, parking] = await Promise.all([
       this.userRepository.findById(userId),

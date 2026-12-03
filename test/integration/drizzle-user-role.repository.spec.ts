@@ -90,4 +90,40 @@ describe('DrizzleUserRoleRepository (integration)', () => {
       ),
     ).rejects.toThrow();
   });
+  describe('replace (a moderator promoted to admin)', () => {
+    it('replaces the role when the user still has the expected one', async () => {
+      const { userId } = await factory
+        .userRole()
+        .withRole('moderator')
+        .create();
+
+      expect(
+        await repository.replace(userId, 'moderator', 'admin', 'boss-1'),
+      ).toBe(true);
+
+      const [row] = await testDb.drizzleService.db.select().from(userRoles);
+      expect(row).toMatchObject({ userId, role: 'admin', grantedBy: 'boss-1' });
+    });
+
+    it('changes nothing when the role is no longer the expected one', async () => {
+      const { userId } = await factory
+        .userRole()
+        .withRole('super_admin')
+        .create();
+
+      expect(
+        await repository.replace(userId, 'moderator', 'admin', 'boss-1'),
+      ).toBe(false);
+      expect((await repository.findRoleOf(userId)).name).toBe('super_admin');
+    });
+
+    it('changes nothing for a user with no role', async () => {
+      const user = await factory.user().create();
+
+      expect(
+        await repository.replace(user.id, 'moderator', 'admin', 'boss-1'),
+      ).toBe(false);
+      expect((await repository.findRoleOf(user.id)).name).toBe('user');
+    });
+  });
 });

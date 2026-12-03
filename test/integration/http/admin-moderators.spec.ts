@@ -2,6 +2,7 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import {
   moderationLog,
+  sanctions,
   userRoles,
 } from '../../../src/infrastructure/orm/drizzle/schema';
 import { UserRoleBuilder } from '../support/builders/user-role.builder';
@@ -153,6 +154,29 @@ describe('Appointing and removing moderators (HTTP integration)', () => {
 
       await appoint(admin.token, userId).expect(409);
       expect((await meOf(userId)).role).toBe('admin');
+    });
+
+    it('refuses a person whose voice is cut right now (409, D7), and changes nothing', async () => {
+      const admin = await signedInAs('super_admin');
+      const karim = await testApp.factory.user().create();
+      await testApp.drizzle.db.insert(sanctions).values({
+        id: 'mute-karim',
+        userId: karim.id,
+        type: 'mute',
+        reason: 'Insultes',
+        startsAt: new Date(Date.now() - 3_600_000),
+        endsAt: null,
+        issuedById: admin.userId,
+        issuedByRole: 'super_admin',
+      });
+
+      const response = await appoint(admin.token, karim.id).expect(409);
+
+      expect((response.body as { error: string }).error).toBe(
+        'CannotAppointMutedPersonException',
+      );
+      expect((await meOf(karim.id)).role).toBe('user');
+      expect(await logRows()).toEqual([]);
     });
 
     it('answers not found for an unknown user or a deleted account', async () => {

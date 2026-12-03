@@ -6,6 +6,8 @@ import {
 import type { CommentRepository, ParkingRepository } from '../gateway';
 import { CommentCursor } from '../gateway/Comment.repository';
 import { ResourceNotFoundException } from '../../domain/exceptions/ResourceNotFound.exception';
+import { ModerationPolicy } from '../../domain/policies/ModerationPolicy';
+import { ResolveActorUseCase } from '../auth/ResolveActor.use-case';
 import { Comment } from '../../domain/entities/Comment';
 import {
   COMMENTS_PAGE_DEFAULT_LIMIT,
@@ -14,6 +16,8 @@ import {
 
 export interface ListParkingCommentsRequest {
   parkingId: string;
+  /** Who reads: their own hidden comments, or all hidden ones for the team, are included. */
+  viewerId?: string;
   cursor?: CommentCursor | null;
   limit?: number;
 }
@@ -30,12 +34,19 @@ export class ListParkingCommentsUseCase {
     private readonly parkingRepository: ParkingRepository,
     @Inject(COMMENT_REPOSITORY)
     private readonly commentRepository: CommentRepository,
+    private readonly resolveActor: ResolveActorUseCase,
   ) {}
 
   async execute(
     request: ListParkingCommentsRequest,
   ): Promise<ListParkingCommentsResponse> {
-    const parking = await this.parkingRepository.findById(request.parkingId);
+    // The parking and who is asking, read together: one round trip less (audit Slow 4G, lot 3).
+    const [parking, actor] = await Promise.all([
+      this.parkingRepository.findById(request.parkingId),
+      request.viewerId
+        ? this.resolveActor.execute({ userId: request.viewerId })
+        : Promise.resolve(null),
+    ]);
 
     if (!parking) {
       throw new ResourceNotFoundException(
@@ -44,11 +55,11 @@ export class ListParkingCommentsUseCase {
     }
 
     const limit = this.normalizeLimit(request.limit);
-
     const results = await this.commentRepository.findPageByParkingId(
       request.parkingId,
       request.cursor ?? null,
       limit + 1,
+      ModerationPolicy.viewerOf(actor, 'comment'),
     );
 
     const hasMore = results.length > limit;

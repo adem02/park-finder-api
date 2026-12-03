@@ -49,6 +49,14 @@ describe('ModerationPolicy: mute duration', () => {
       ModerationPolicy.assertCanMuteFor(actor('admin'), '30d'),
     ).not.toThrow();
   });
+
+  it('should let an admin with sanctions.long mute with no end (decisions.md, PR 12)', () => {
+    const longAdmin = ActorVO.create('actor-id', roleOf('admin'), [
+      { capability: 'sanctions.long', expiresAt: null },
+    ]);
+
+    expect(ModerationPolicy.canMuteFor(longAdmin, 'indefinite')).toBe(true);
+  });
 });
 
 describe('ModerationPolicy: undoing a decision (restore, lift)', () => {

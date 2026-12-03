@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
+import { DrizzleSanctionRepository } from '../../infrastructure/orm/repositories/DrizzleSanction.repository';
+import { EnsureNotMutedUseCase } from '../../application/sanction/EnsureNotMuted.use-case';
 import { AddNewParkingUseCase } from '../../application/parking/AddNewParking.use-case';
 import {
   AVAILABILITY_REPOSITORY,
   COMMENT_REPOSITORY,
   CONTENT_REPORT_REPOSITORY,
+  SANCTION_REPOSITORY,
   LEADERBOARD_REPOSITORY,
   PARKING_PHOTO_REPOSITORY,
   PARKING_REPOSITORY,
@@ -94,6 +97,8 @@ import { FlagDownvotedParkingUseCase } from '../../application/report/FlagDownvo
     },
     ReportContentUseCase,
     FlagDownvotedParkingUseCase,
+    { provide: SANCTION_REPOSITORY, useClass: DrizzleSanctionRepository },
+    EnsureNotMutedUseCase,
   ],
 })
 export class ParkingModule {}

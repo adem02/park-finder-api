@@ -11,6 +11,7 @@ import { User } from '../../../../src/domain/entities/User';
 import { AlreadyReportedException } from '../../../../src/domain/exceptions/AlreadyReported.exception';
 import { CannotReportOwnContentException } from '../../../../src/domain/exceptions/CannotReportOwnContent.exception';
 import { ResourceNotFoundException } from '../../../../src/domain/exceptions/ResourceNotFound.exception';
+import { ModerationDecisionVO } from '../../../../src/domain/value-objects/ModerationDecision.vo';
 import { PointsBalanceVO } from '../../../../src/domain/value-objects/PointsBalance.vo';
 
 const userWith = (id: string) =>
@@ -54,10 +55,16 @@ const setup = (
       addedById: 'author',
       awardedPoints: 5,
       createdAt: new Date(),
+      moderation: null,
     }),
   } as unknown as jest.Mocked<ParkingPhotoRepository>;
   const reports: jest.Mocked<ContentReportRepository> = {
     file: jest.fn().mockResolvedValue(options.fileResult ?? true),
+    findQueue: jest.fn(),
+    countPendingContents: jest.fn(),
+    findTargetsOf: jest.fn(),
+    dismiss: jest.fn(),
+    closePending: jest.fn(),
   };
   const useCase = new ReportContentUseCase(parkings, comments, photos, reports);
   return { useCase, parkings, comments, photos, reports };
@@ -156,6 +163,51 @@ describe('ReportContentUseCase', () => {
       useCase.execute({
         reporterId: 'reporter',
         target: { kind: 'photo', parkingId: 'p-1', photoId: 'ph-x' },
+        reason: 'spam',
+      }),
+    ).rejects.toThrow(ResourceNotFoundException);
+  });
+
+  it('should answer not found for a hidden comment or photo (the team already decided)', async () => {
+    const { useCase, comments, photos } = setup();
+    const decision = ModerationDecisionVO.reconstitute({
+      decidedBy: 'modo',
+      decidedByRole: 'moderator',
+      decidedAt: new Date(),
+      reason: 'spam',
+      note: null,
+    });
+    comments.findById.mockResolvedValue(
+      Comment.create({
+        id: 'c-1',
+        content: 'Masqué',
+        parking: Parking.placeholder('p-1', userWith('someone')),
+        author: userWith('author'),
+        createdAt: new Date(),
+        moderation: decision,
+      }),
+    );
+    photos.findById.mockResolvedValue({
+      id: 'ph-1',
+      parkingId: 'p-1',
+      url: 'https://example.com/a.jpg',
+      addedById: 'author',
+      awardedPoints: 5,
+      createdAt: new Date(),
+      moderation: decision,
+    });
+
+    await expect(
+      useCase.execute({
+        reporterId: 'reporter',
+        target: { kind: 'comment', parkingId: 'p-1', commentId: 'c-1' },
+        reason: 'spam',
+      }),
+    ).rejects.toThrow(ResourceNotFoundException);
+    await expect(
+      useCase.execute({
+        reporterId: 'reporter',
+        target: { kind: 'photo', parkingId: 'p-1', photoId: 'ph-1' },
         reason: 'spam',
       }),
     ).rejects.toThrow(ResourceNotFoundException);

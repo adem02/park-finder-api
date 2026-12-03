@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { VoteCounts } from '../gateway/Vote.repository';
 import {
   AVAILABILITY_REPOSITORY,
   COMMENT_REPOSITORY,
@@ -19,6 +20,9 @@ import { Vote } from '../../domain/entities/Vote';
 import { Comment } from '../../domain/entities/Comment';
 import { ResourceNotFoundException } from '../../domain/exceptions/ResourceNotFound.exception';
 import { COMMENTS_RECENT_LIMIT } from '../../domain/constants/comment.constants';
+import { ModerationPolicy } from '../../domain/policies/ModerationPolicy';
+import type { ModerationReason } from '../../domain/types/content-report.types';
+import { ResolveActorUseCase } from '../auth/ResolveActor.use-case';
 
 export interface GetParkingDetailsRequest {
   id: string;
@@ -30,13 +34,16 @@ export interface ParkingPhotoItem {
   id: string;
   url: string;
   isMine: boolean;
+  /** Hidden by the team: only its author and the team get it, with the reason. */
+  moderation: { reason: ModerationReason; note: string | null } | null;
 }
 
 export interface GetParkingDetailsResponse {
   parking: Parking;
   photoItems: ParkingPhotoItem[];
   latestReport: AvailabilityReport | null;
-  votes: Vote[];
+  /** Counted by the database (no vote rows loaded). */
+  voteCounts: VoteCounts;
   userVote: Vote | null;
   recentComments: Comment[];
 }
@@ -54,12 +61,19 @@ export class GetParkingDetailsUseCase {
     private readonly commentRepository: CommentRepository,
     @Inject(PARKING_PHOTO_REPOSITORY)
     private readonly parkingPhotoRepository: ParkingPhotoRepository,
+    private readonly resolveActor: ResolveActorUseCase,
   ) {}
 
   async execute(
     request: GetParkingDetailsRequest,
   ): Promise<GetParkingDetailsResponse> {
-    const parking = await this.parkingRepository.findById(request.id);
+    // The parking and who is asking, read together: one round trip less (audit Slow 4G, lot 3).
+    const [parking, actor] = await Promise.all([
+      this.parkingRepository.findById(request.id),
+      request.userId
+        ? this.resolveActor.execute({ userId: request.userId })
+        : Promise.resolve(null),
+    ]);
 
     if (!parking) {
       throw new ResourceNotFoundException(
@@ -67,10 +81,10 @@ export class GetParkingDetailsUseCase {
       );
     }
 
-    const [latestReport, votes, userVote, recentComments, photos] =
+    const [latestReport, voteCounts, userVote, recentComments, photos] =
       await Promise.all([
         this.availabilityRepository.findLatestByParkingId(request.id),
-        this.voteRepository.findByParkingId(request.id),
+        this.voteRepository.countByParkingId(request.id),
         request.userId
           ? this.voteRepository.findByParkingIdAndUserId(
               request.id,
@@ -80,8 +94,12 @@ export class GetParkingDetailsUseCase {
         this.commentRepository.findRecentByParkingId(
           request.id,
           COMMENTS_RECENT_LIMIT,
+          ModerationPolicy.viewerOf(actor, 'comment'),
         ),
-        this.parkingPhotoRepository.findByParkingId(request.id),
+        this.parkingPhotoRepository.findByParkingId(
+          request.id,
+          ModerationPolicy.viewerOf(actor, 'photo'),
+        ),
       ]);
 
     return {
@@ -90,9 +108,12 @@ export class GetParkingDetailsUseCase {
         id: photo.id,
         url: photo.url,
         isMine: photo.addedById === request.userId,
+        moderation: photo.moderation
+          ? { reason: photo.moderation.reason, note: photo.moderation.note }
+          : null,
       })),
       latestReport,
-      votes,
+      voteCounts,
       userVote,
       recentComments,
     };

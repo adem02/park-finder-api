@@ -13,6 +13,8 @@ import { DrizzleService } from '../drizzle/Drizzle.service';
 import { parkingPhotos, parkings, users, votes } from '../drizzle/schema';
 import { UuidGenerator } from '../../../common/utils/UuidGenerator';
 import { ParkingMapper } from '../mapper/Parking.mapper';
+import { VERIFIED_THRESHOLD } from '../../../domain/constants/parking.constants';
+import { AVAILABILITY_EXPIRY_MINUTES } from '../../../domain/constants/availability.constants';
 import { AvailabilityMapper } from '../mapper/Availability.mapper';
 
 interface ParkingRow {
@@ -28,13 +30,21 @@ interface ParkingRow {
   updatedAt: Date | null;
 }
 
-interface LatestReportRow {
-  [key: string]: unknown;
-  id: string;
-  parkingId: string;
-  reportedById: string;
-  availableSpots: number;
-  reportedAt: Date;
+/** A row of the nearby search: the parking (p.*), its author (u_), votes and latest report (r_). */
+interface NearbyRow extends ParkingRow {
+  distance: number | string;
+  u_id: string;
+  u_username: string;
+  u_email: string | null;
+  u_points: number;
+  u_createdAt: Date | string;
+  u_updatedAt: Date | string | null;
+  upvotes: number;
+  downvotes: number;
+  r_id: string | null;
+  r_reportedById: string | null;
+  r_availableSpots: number | null;
+  r_reportedAt: Date | string | null;
 }
 
 @Injectable()
@@ -68,100 +78,97 @@ export class DrizzleParkingRepository implements ParkingRepository {
     );
   }
 
+  /**
+   * The nearest parkings with their score and latest report, in one query (audit Slow 4G, lot 3).
+   * The filters (spots, available, verified) are applied before the limit: a filtered search finds
+   * every match within the radius, not only among the N nearest.
+   */
   async findNearByWithDetails(
     coordinates: CoordinatesVO,
     options: FindNearByOptions = {},
   ): Promise<NearbyParkingItem[]> {
     const { latitude, longitude } = coordinates;
-    const { radius = 5000, limit = 10 } = options;
+    const {
+      radius = 5000,
+      limit = 10,
+      minSpots,
+      available,
+      verified,
+    } = options;
 
-    const nearbyResult = await this.drizzleService.db.execute<{
-      [key: string]: unknown;
-      id: string;
-      distance: number;
-    }>(sql`
+    const result = await this.drizzleService.db.execute<NearbyRow>(sql`
       WITH ref AS (
         SELECT ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography AS point
       )
-      SELECT p.id, ST_Distance(p.location, ref.point) AS distance
-      FROM parkings p, ref
+      SELECT p.*,
+        ST_Distance(p.location, ref.point) AS distance,
+        u.id AS "u_id", u.username AS "u_username", u.email AS "u_email",
+        u.points AS "u_points", u."createdAt" AS "u_createdAt", u."updatedAt" AS "u_updatedAt",
+        v.upvotes, v.downvotes,
+        r.id AS "r_id", r."reportedById" AS "r_reportedById",
+        r."availableSpots" AS "r_availableSpots", r."reportedAt" AS "r_reportedAt"
+      FROM parkings p
+      CROSS JOIN ref
+      JOIN users u ON u.id = p."addedById"
+      CROSS JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE "voteType" = 'UPVOTE')::int AS upvotes,
+               count(*) FILTER (WHERE "voteType" = 'DOWNVOTE')::int AS downvotes
+        FROM votes WHERE "parkingId" = p.id
+      ) v
+      LEFT JOIN LATERAL (
+        SELECT id, "reportedById", "availableSpots", "reportedAt"
+        FROM availability_reports
+        WHERE "parkingId" = p.id AND expired = false
+        ORDER BY "reportedAt" DESC
+        LIMIT 1
+      ) r ON true
       WHERE ST_DWithin(p.location, ref.point, ${radius})
+        ${minSpots !== undefined ? sql`AND p."totalSpots" >= ${minSpots}` : sql``}
+        ${verified ? sql`AND (v.upvotes - v.downvotes) > ${VERIFIED_THRESHOLD}` : sql``}
+        ${
+          available
+            ? sql`AND r."availableSpots" > 0
+                AND r."reportedAt" > now() - make_interval(mins => ${AVAILABILITY_EXPIRY_MINUTES})`
+            : sql``
+        }
       ORDER BY distance ASC
       LIMIT ${limit}
     `);
 
-    const nearbyRows = nearbyResult.rows;
-    if (nearbyRows.length === 0) return [];
-
-    const ids = nearbyRows.map((row) => row.id);
-
-    const [parkingRows, voteRows, latestReportsResult] = await Promise.all([
-      this.drizzleService.db
-        .select({ parking: parkings, addedBy: users })
-        .from(parkings)
-        .innerJoin(users, eq(parkings.addedById, users.id))
-        .where(inArray(parkings.id, ids)),
-      this.drizzleService.db
-        .select()
-        .from(votes)
-        .where(inArray(votes.parkingId, ids)),
-      this.drizzleService.db.execute<LatestReportRow>(sql`
-        SELECT DISTINCT ON ("parkingId") id, "parkingId", "reportedById", "availableSpots", "reportedAt"
-        FROM availability_reports
-        WHERE "parkingId" IN (${sql.join(
-          ids.map((id) => sql`${id}`),
-          sql`, `,
-        )}) AND expired = false
-        ORDER BY "parkingId", "reportedAt" DESC
-      `),
-    ]);
-
-    const parkingById = new Map(
-      parkingRows.map((row) => [row.parking.id, row]),
-    );
-    const votesByParkingId = new Map<string, typeof voteRows>();
-    for (const vote of voteRows) {
-      const list = votesByParkingId.get(vote.parkingId) ?? [];
-      list.push(vote);
-      votesByParkingId.set(vote.parkingId, list);
-    }
-    const latestReportByParkingId = new Map(
-      latestReportsResult.rows.map((row) => [row.parkingId, row]),
-    );
-
-    return nearbyRows.flatMap((row) => {
-      const match = parkingById.get(row.id);
-      if (!match) return [];
-
-      const parkingWithAddedBy = { ...match.parking, addedBy: match.addedBy };
-
-      const parkingVotes = votesByParkingId.get(row.id) ?? [];
-      const upvotes = parkingVotes.filter(
-        (v) => v.voteType === 'UPVOTE',
-      ).length;
-      const downvotes = parkingVotes.length - upvotes;
-      const score = ParkingScoreVO.create(upvotes, downvotes);
-
-      const reportRow = latestReportByParkingId.get(row.id);
-      const latestReport = reportRow
+    return result.rows.map((row) => {
+      const parkingWithAddedBy = {
+        ...row,
+        createdAt: new Date(row.createdAt),
+        updatedAt: row.updatedAt ? new Date(row.updatedAt) : null,
+        addedBy: {
+          id: row.u_id,
+          username: row.u_username,
+          email: row.u_email,
+          points: row.u_points,
+          createdAt: new Date(row.u_createdAt),
+          updatedAt: row.u_updatedAt ? new Date(row.u_updatedAt) : null,
+        },
+      };
+      const latestReport = row.r_id
         ? AvailabilityMapper.toDomain({
-            id: reportRow.id,
-            parkingId: reportRow.parkingId,
-            reportedById: reportRow.reportedById,
-            availableSpots: reportRow.availableSpots,
-            reportedAt: new Date(reportRow.reportedAt),
+            id: row.r_id,
+            parkingId: row.id,
+            reportedById: row.r_reportedById ?? '',
+            availableSpots: Number(row.r_availableSpots),
+            reportedAt: new Date(row.r_reportedAt ?? 0),
             parking: parkingWithAddedBy,
           })
         : null;
 
-      return [
-        {
-          parking: ParkingMapper.toDomain(parkingWithAddedBy),
-          score,
-          latestReport,
-          distanceMeters: Number(row.distance),
-        },
-      ];
+      return {
+        parking: ParkingMapper.toDomain(parkingWithAddedBy),
+        score: ParkingScoreVO.create(
+          Number(row.upvotes),
+          Number(row.downvotes),
+        ),
+        latestReport,
+        distanceMeters: Number(row.distance),
+      };
     });
   }
 
@@ -184,6 +191,15 @@ export class DrizzleParkingRepository implements ParkingRepository {
         id: parking.id,
         name: parking.name,
         totalSpots: parking.totalSpots,
+        kind: parking.kind,
+        pricing: parking.freeConditions.pricing,
+        freeFirstMinutes: parking.freeConditions.freeFirstMinutes,
+        maxStayMinutes: parking.freeConditions.maxStayMinutes,
+        discRequired: parking.freeConditions.discRequired,
+        freeWindows:
+          parking.freeConditions.freeWindows.length > 0
+            ? [...parking.freeConditions.freeWindows]
+            : null,
         photos: parking.photos as string[],
         latitude: parking.coordinates.latitude,
         longitude: parking.coordinates.longitude,
@@ -214,37 +230,42 @@ export class DrizzleParkingRepository implements ParkingRepository {
     });
   }
 
-  async findByUserId(userId: string): Promise<ParkingWithScore[]> {
-    const parkingRows = await this.drizzleService.db
+  async findByUserId(
+    userId: string,
+    limit?: number,
+  ): Promise<ParkingWithScore[]> {
+    const query = this.drizzleService.db
       .select({ parking: parkings, addedBy: users })
       .from(parkings)
       .innerJoin(users, eq(parkings.addedById, users.id))
       .where(eq(parkings.addedById, userId))
       .orderBy(desc(parkings.createdAt));
+    // The profile shows 5: no need to load (and score) every parking of the person.
+    const parkingRows = await (limit === undefined
+      ? query
+      : query.limit(limit));
 
     const parkingIds = parkingRows.map((row) => row.parking.id);
-    const voteRows = parkingIds.length
+    // Votes counted by the database, per parking (not loaded row by row).
+    const counts = parkingIds.length
       ? await this.drizzleService.db
-          .select()
+          .select({
+            parkingId: votes.parkingId,
+            upvotes: sql<number>`count(*) filter (where ${votes.voteType} = 'UPVOTE')::int`,
+            downvotes: sql<number>`count(*) filter (where ${votes.voteType} = 'DOWNVOTE')::int`,
+          })
           .from(votes)
           .where(inArray(votes.parkingId, parkingIds))
+          .groupBy(votes.parkingId)
       : [];
-
-    const votesByParkingId = new Map<string, typeof voteRows>();
-    for (const vote of voteRows) {
-      const list = votesByParkingId.get(vote.parkingId) ?? [];
-      list.push(vote);
-      votesByParkingId.set(vote.parkingId, list);
-    }
+    const countsByParkingId = new Map(
+      counts.map((row) => [row.parkingId, row]),
+    );
 
     return parkingRows.map((row) => {
-      const parkingVotes = votesByParkingId.get(row.parking.id) ?? [];
-      const upvotes = parkingVotes.filter(
-        (v) => v.voteType === 'UPVOTE',
-      ).length;
-      const downvotes = parkingVotes.filter(
-        (v) => v.voteType === 'DOWNVOTE',
-      ).length;
+      const count = countsByParkingId.get(row.parking.id);
+      const upvotes = count?.upvotes ?? 0;
+      const downvotes = count?.downvotes ?? 0;
 
       return {
         parking: ParkingMapper.toDomain({
@@ -252,7 +273,7 @@ export class DrizzleParkingRepository implements ParkingRepository {
           addedBy: row.addedBy,
         }),
         score: ParkingScoreVO.create(upvotes, downvotes),
-        votesCount: parkingVotes.length,
+        votesCount: upvotes + downvotes,
       };
     });
   }

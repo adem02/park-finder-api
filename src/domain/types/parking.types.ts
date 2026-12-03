@@ -23,6 +23,24 @@ export interface NearbyParkingItem {
   distanceMeters: number;
 }
 
+/** `parking`: a free car park; `street`: free spaces along a street (decisions.md, 2026-12-02). */
+export type ParkingKind = 'parking' | 'street';
+
+/** Totally free, or free under conditions (decisions.md, 2026-12-02). */
+export type ParkingPricing = 'free' | 'partial';
+
+export type WeekDay = 'mo' | 'tu' | 'we' | 'th' | 'fr' | 'sa' | 'su';
+
+/**
+ * A free time window, like OSM `fee:conditional=no @ (Mo-Sa 12:00-14:00)`. `to` before `from`
+ * means it runs past midnight (19:00 → 09:00).
+ */
+export interface FreeWindow {
+  days: WeekDay[];
+  from: string;
+  to: string;
+}
+
 export type ParkingRadius = 500 | 1000 | 2000 | 5000 | 10000;
 
 export type ParkingSort = 'distance' | 'recent' | 'popularity';

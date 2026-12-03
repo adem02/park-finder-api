@@ -16,6 +16,8 @@ describe('CORS configuration', () => {
     expect(options).toEqual({
       origin: ['http://localhost:5190'],
       credentials: true,
+      // The browser may reuse the preflight for 24 h (Chrome: 2 h).
+      maxAge: 86_400,
     });
     expect(allowsAnyOrigin).toBe(false);
   });

@@ -13,15 +13,26 @@ import {
   check,
   jsonb,
   uniqueIndex,
+  primaryKey,
 } from 'drizzle-orm/pg-core';
-import { sql } from 'drizzle-orm';
-import { STORED_ROLES } from '../../../domain/constants/role.constants';
+import { sql, type Column } from 'drizzle-orm';
+import {
+  CAPABILITIES,
+  STORED_ROLES,
+} from '../../../domain/constants/role.constants';
+import { CONTENT_STATUSES } from '../../../domain/constants/content-moderation.constants';
+import { SANCTION_TYPES } from '../../../domain/constants/sanction.constants';
 import {
   CONTENT_ITEM_REPORT_REASONS,
   CONTENT_REPORT_STATUSES,
   PARKING_REPORT_REASONS,
   SYSTEM_REPORT_REASON,
 } from '../../../domain/constants/content-report.constants';
+import {
+  PARKING_KINDS,
+  PARKING_PRICINGS,
+} from '../../../domain/constants/parking.constants';
+import type { FreeWindow } from '../../../domain/types/parking.types';
 
 export const providerEnum = pgEnum('Provider', ['local', 'google', 'apple']);
 export const voteType = pgEnum('VoteType', ['UPVOTE', 'DOWNVOTE']);
@@ -31,6 +42,7 @@ export const refreshTokenRevocation = pgEnum('RefreshTokenRevocation', [
   'reuse',
 ]);
 export const roleEnum = pgEnum('Role', STORED_ROLES);
+export const capabilityEnum = pgEnum('Capability', CAPABILITIES);
 export const contentReportReasonEnum = pgEnum('ContentReportReason', [
   ...new Set([
     ...PARKING_REPORT_REASONS,
@@ -42,6 +54,59 @@ export const contentReportStatusEnum = pgEnum(
   'ContentReportStatus',
   CONTENT_REPORT_STATUSES,
 );
+export const contentStatusEnum = pgEnum('ContentStatus', CONTENT_STATUSES);
+export const sanctionTypeEnum = pgEnum('SanctionType', SANCTION_TYPES);
+export const parkingKindEnum = pgEnum('ParkingKind', PARKING_KINDS);
+export const parkingPricingEnum = pgEnum('ParkingPricing', PARKING_PRICINGS);
+
+/**
+ * Moderation state kept on each content (decisions.md A3): the decision that hid it, with the
+ * rank of its author at that moment (rule 10). All empty while the content is visible.
+ */
+const moderationColumns = () => ({
+  status: contentStatusEnum('status').notNull().default('visible'),
+  moderatedById: text('moderatedById').references(() => users.id, {
+    onDelete: 'set null',
+    onUpdate: 'cascade',
+  }),
+  moderatedByRole: roleEnum('moderatedByRole'),
+  moderatedAt: timestamp('moderatedAt', { withTimezone: true }),
+  moderationReason: contentReportReasonEnum('moderationReason'),
+  moderationNote: varchar('moderationNote', { length: 500 }),
+});
+
+/**
+ * Moderation state check: a content is visible, or carries a decision (`hidden` for comments and
+ * photos, `to_verify` for parkings, which stay shown); a decided one carries the whole decision,
+ * a visible one none.
+ */
+const moderationChecks = (
+  table: string,
+  columns: Record<keyof ReturnType<typeof moderationColumns>, Column>,
+  decided: 'hidden' | 'to_verify' = 'hidden',
+) => {
+  const decidedStatus = sql.raw(`'${decided}'`);
+  return [
+    check(
+      `${table}_status_check`,
+      sql`${columns.status} IN ('visible', ${decidedStatus})`,
+    ),
+    check(
+      `${table}_moderation_check`,
+      sql`(${columns.status} = ${decidedStatus}
+          AND ${columns.moderatedByRole} IS NOT NULL
+          AND ${columns.moderatedAt} IS NOT NULL
+          AND ${columns.moderationReason} IS NOT NULL)
+        OR (${columns.status} = 'visible'
+          AND ${columns.moderatedById} IS NULL
+          AND ${columns.moderatedByRole} IS NULL
+          AND ${columns.moderatedAt} IS NULL
+          AND ${columns.moderationReason} IS NULL
+          AND ${columns.moderationNote} IS NULL)`,
+    ),
+  ];
+};
+
 export const geoPoint = customType<{ data: string }>({
   dataType() {
     return 'geography(Point, 4326)';
@@ -91,6 +156,13 @@ export const parkings = pgTable(
     id: text('id').notNull().primaryKey(),
     name: text('name').notNull(),
     totalSpots: integer('totalSpots').notNull(),
+    kind: parkingKindEnum('kind').notNull().default('parking'),
+    // Partially free: structured conditions (decisions.md, 2026-12-02), all empty when free.
+    pricing: parkingPricingEnum('pricing').notNull().default('free'),
+    freeFirstMinutes: integer('freeFirstMinutes'),
+    maxStayMinutes: integer('maxStayMinutes'),
+    discRequired: boolean('discRequired').notNull().default(false),
+    freeWindows: jsonb('freeWindows').$type<FreeWindow[]>(),
     photos: text('photos').array(),
     latitude: doublePrecision('latitude').notNull(),
     longitude: doublePrecision('longitude').notNull(),
@@ -104,8 +176,19 @@ export const parkings = pgTable(
     updatedAt: timestamp('updatedAt', { withTimezone: true }).$onUpdate(
       () => new Date(),
     ),
+    ...moderationColumns(),
   },
-  (table) => [index('parkings_location_idx').using('gist', table.location)],
+  (table) => [
+    index('parkings_location_idx').using('gist', table.location),
+    // A person's parkings (profile, badges, account deletion): audit Slow 4G, lot 3.
+    index('parkings_addedById_idx').on(table.addedById),
+    ...moderationChecks('parkings', table, 'to_verify'),
+    // Totally free: no condition (FreeConditionsVO enforces the rest).
+    check(
+      'parkings_free_without_conditions',
+      sql`${table.pricing} = 'partial' OR (${table.freeFirstMinutes} IS NULL AND ${table.maxStayMinutes} IS NULL AND ${table.discRequired} = false AND ${table.freeWindows} IS NULL)`,
+    ),
+  ],
 );
 
 /**
@@ -132,10 +215,12 @@ export const parkingPhotos = pgTable(
     createdAt: timestamp('createdAt', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    ...moderationColumns(),
   },
   (table) => [
     index('parking_photos_parkingId_idx').on(table.parkingId),
     unique('parking_photos_parkingId_url_key').on(table.parkingId, table.url),
+    ...moderationChecks('parking_photos', table),
   ],
 );
 
@@ -163,6 +248,8 @@ export const availabilityReports = pgTable(
       table.reportedAt.desc(),
     ),
     index('availability_reports_expiresAt_idx').on(table.expiresAt),
+    // A person's reports (profile stats, account deletion).
+    index('availability_reports_reportedById_idx').on(table.reportedById),
   ],
 );
 
@@ -192,6 +279,8 @@ export const votes = pgTable(
       table.parkingId,
       table.votedById,
     ),
+    // A person's votes (profile stats): the unique key starts with the parking, not the voter.
+    index('votes_votedById_idx').on(table.votedById),
   ],
 );
 
@@ -215,12 +304,16 @@ export const comments = pgTable(
     updatedAt: timestamp('updatedAt', { withTimezone: true }).$onUpdate(
       () => new Date(),
     ),
+    ...moderationColumns(),
   },
   (table) => [
     index('comments_parkingId_createdAt_idx').on(
       table.parkingId,
       table.createdAt.desc(),
     ),
+    // A person's comments (account deletion, moderation of an author).
+    index('comments_authorId_idx').on(table.authorId),
+    ...moderationChecks('comments', table),
   ],
 );
 
@@ -326,6 +419,30 @@ export const userRoles = pgTable(
 );
 
 /**
+ * Capabilities an admin holds on top of the admin base (D1-D5, decisions.md PR 12). Tied to the
+ * role row: when the role goes, its capabilities go in the same write (cascade). In force while
+ * `expiresAt` is null or in the future; an ended row is simply ignored (no job, no entry).
+ */
+export const adminCapabilities = pgTable(
+  'admin_capabilities',
+  {
+    userId: text('userId')
+      .notNull()
+      .references(() => userRoles.userId, {
+        onDelete: 'cascade',
+        onUpdate: 'cascade',
+      }),
+    capability: capabilityEnum('capability').notNull(),
+    grantedBy: text('grantedBy').notNull(),
+    grantedAt: timestamp('grantedAt', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp('expiresAt', { withTimezone: true }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.capability] })],
+);
+
+/**
  * Audit log, append-only: a trigger refuses UPDATE and DELETE (except DELETE during the yearly
  * purge, see migration 0004). `actor` is a user id or `github:<login>`, so no foreign key; ids and
  * reasons only, never a copy of the moderated content.
@@ -406,5 +523,52 @@ export const contentReports = pgTable(
     index('content_reports_pending_idx')
       .on(table.createdAt)
       .where(sql`${table.status} = 'pending'`),
+  ],
+);
+
+/**
+ * Sanctions (PR 8). In force is computed, never stored: not lifted, and no end or an end still to
+ * come (rule 7). Kept with the person's anonymized row when an account is deleted; purged a year
+ * after their end (decisions.md, P4 n° 6).
+ */
+export const sanctions = pgTable(
+  'sanctions',
+  {
+    id: text('id').notNull().primaryKey(),
+    userId: text('userId')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    type: sanctionTypeEnum('type').notNull(),
+    reason: varchar('reason', { length: 500 }).notNull(),
+    startsAt: timestamp('startsAt', { withTimezone: true }).notNull(),
+    endsAt: timestamp('endsAt', { withTimezone: true }),
+    issuedById: text('issuedById').references(() => users.id, {
+      onDelete: 'set null',
+      onUpdate: 'cascade',
+    }),
+    issuedByRole: roleEnum('issuedByRole').notNull(),
+    liftedAt: timestamp('liftedAt', { withTimezone: true }),
+    liftedById: text('liftedById').references(() => users.id, {
+      onDelete: 'set null',
+      onUpdate: 'cascade',
+    }),
+    liftReason: varchar('liftReason', { length: 500 }),
+    createdAt: timestamp('createdAt', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    // Checked on every comment and photo: the sanctions of a person that are not lifted.
+    index('sanctions_userId_not_lifted_idx')
+      .on(table.userId)
+      .where(sql`${table.liftedAt} IS NULL`),
+    check(
+      'sanctions_warning_has_no_end',
+      sql`${table.type} = 'mute' OR ${table.endsAt} IS NULL`,
+    ),
+    check(
+      'sanctions_ends_after_start',
+      sql`${table.endsAt} IS NULL OR ${table.endsAt} > ${table.startsAt}`,
+    ),
   ],
 );

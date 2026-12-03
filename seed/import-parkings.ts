@@ -9,7 +9,9 @@ import {
   PARKING_NAME_MIN_LENGTH,
   PARKING_TOTAL_SPOTS_MAX,
   PARKING_TOTAL_SPOTS_MIN,
+  PARKING_KINDS,
 } from '../src/domain/constants/parking.constants';
+import type { ParkingKind } from '../src/domain/types/parking.types';
 import { SYSTEM_USER } from '../src/domain/constants/user.constants';
 
 /**
@@ -31,6 +33,8 @@ interface ImportedParking {
   id: string;
   name: string;
   totalSpots: number;
+  /** Absent : parking (valeur par défaut de la colonne). */
+  kind?: ParkingKind;
   latitude: number;
   longitude: number;
 }
@@ -53,6 +57,9 @@ function assertValid(parking: ImportedParking): void {
       'totalSpots',
     Math.abs(parking.latitude) > 90 && 'latitude',
     Math.abs(parking.longitude) > 180 && 'longitude',
+    parking.kind !== undefined &&
+      !(PARKING_KINDS as readonly string[]).includes(parking.kind) &&
+      'kind',
   ].filter(Boolean);
   if (problems.length > 0) {
     throw new Error(`Parking ${parking.id} invalide : ${problems.join(', ')}.`);

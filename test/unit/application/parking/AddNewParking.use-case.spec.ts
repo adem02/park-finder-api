@@ -8,6 +8,9 @@ import { PointsBalanceVO } from '../../../../src/domain/value-objects/PointsBala
 import { CoordinatesVO } from '../../../../src/domain/value-objects/Coordinates.vo';
 import type { UserRepository } from '../../../../src/application/gateway/User.repository';
 import type { ParkingRepository } from '../../../../src/application/gateway/Parking.repository';
+import { EnsureNotMutedUseCase } from '../../../../src/application/sanction/EnsureNotMuted.use-case';
+import { MutedException } from '../../../../src/domain/exceptions/Muted.exception';
+import { InvalidFreeConditionsException } from '../../../../src/domain/exceptions/InvalidFreeConditions.exception';
 import type { StorageService } from '../../../../src/application/gateway/Storage.service';
 
 const makeUser = () =>
@@ -59,7 +62,7 @@ const makeUserRepository = (
   findByEmail: jest.fn(),
   findByUsername: jest.fn(),
   create: jest.fn(),
-  updateById: jest.fn(),
+  updateProfile: jest.fn(),
   deleteById: jest.fn(),
   anonymize: jest.fn(),
   updatePointsById: jest.fn(),
@@ -82,14 +85,19 @@ const makeUseCase = (
     execute: jest.fn().mockResolvedValue(undefined),
   } as unknown as jest.Mocked<AwardPointsUseCase>;
 
+  const ensureNotMuted = {
+    execute: jest.fn().mockResolvedValue(undefined),
+  } as unknown as jest.Mocked<EnsureNotMutedUseCase>;
   const useCase = new AddNewParkingUseCase(
     parkingRepository,
     storageService,
     userRepository,
     awardPointsUseCase,
+    ensureNotMuted,
   );
 
   return {
+    ensureNotMuted,
     useCase,
     parkingRepository,
     storageService,
@@ -108,6 +116,116 @@ const validRequest = {
 
 describe('AddNewParkingUseCase', () => {
   describe('execute', () => {
+    describe('free conditions', () => {
+      it('creates a totally free spot by default', async () => {
+        const { useCase, parkingRepository } = makeUseCase();
+
+        await useCase.execute(validRequest);
+
+        expect(
+          parkingRepository.create.mock.calls[0][0].freeConditions.pricing,
+        ).toBe('free');
+      });
+
+      it('keeps the conditions of a partially free spot', async () => {
+        const { useCase, parkingRepository } = makeUseCase();
+
+        await useCase.execute({
+          ...validRequest,
+          pricing: 'partial',
+          freeFirstMinutes: 30,
+          freeWindows: [{ days: ['su'], from: '00:00', to: '23:59' }],
+        });
+
+        expect(
+          parkingRepository.create.mock.calls[0][0].freeConditions,
+        ).toMatchObject({
+          pricing: 'partial',
+          freeFirstMinutes: 30,
+          freeWindows: [{ days: ['su'], from: '00:00', to: '23:59' }],
+        });
+      });
+
+      it('refuses bad conditions before uploading any photo', async () => {
+        const { useCase, storageService, parkingRepository } = makeUseCase();
+
+        await expect(
+          useCase.execute({ ...validRequest, pricing: 'partial' }),
+        ).rejects.toThrow(InvalidFreeConditionsException);
+        expect(storageService.uploadMany).not.toHaveBeenCalled();
+        expect(parkingRepository.create).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('kind (parking or street spaces)', () => {
+      it('creates a car park by default, and checks duplicates within 50 m', async () => {
+        const { useCase, parkingRepository } = makeUseCase();
+
+        await useCase.execute(validRequest);
+
+        expect(parkingRepository.findNearBy).toHaveBeenCalledWith(
+          expect.anything(),
+          { radius: 50, limit: 1 },
+        );
+        expect(parkingRepository.create.mock.calls[0][0].kind).toBe('parking');
+      });
+
+      it('creates street spaces, refused only within 15 m of another spot', async () => {
+        const { useCase, parkingRepository } = makeUseCase();
+
+        await useCase.execute({ ...validRequest, kind: 'street' });
+
+        expect(parkingRepository.findNearBy).toHaveBeenCalledWith(
+          expect.anything(),
+          { radius: 15, limit: 1 },
+        );
+        expect(parkingRepository.create.mock.calls[0][0].kind).toBe('street');
+      });
+
+      it('keeps the kind when photos are attached', async () => {
+        const { useCase, parkingRepository } = makeUseCase();
+
+        await useCase.execute({
+          ...validRequest,
+          kind: 'street',
+          photos: [
+            {
+              buffer: Buffer.from('x'),
+              mimetype: 'image/jpeg',
+              originalname: 'a.jpg',
+              size: 1,
+            },
+          ],
+        });
+
+        const created = parkingRepository.create.mock.calls[0][0];
+        expect(created.kind).toBe('street');
+        expect(created.photos).toHaveLength(1);
+      });
+    });
+
+    it('should refuse a muted person adding a parking with photos, as a whole', async () => {
+      const { useCase, ensureNotMuted, parkingRepository, storageService } =
+        makeUseCase();
+      ensureNotMuted.execute.mockRejectedValue(
+        new MutedException('Insultes', null, 's-1'),
+      );
+
+      await expect(
+        useCase.execute({ ...validRequest, photos: [{} as never] }),
+      ).rejects.toThrow(MutedException);
+      expect(storageService.uploadMany).not.toHaveBeenCalled();
+      expect(parkingRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('should not check the mute for a parking without photos', async () => {
+      const { useCase, ensureNotMuted } = makeUseCase();
+
+      await useCase.execute(validRequest);
+
+      expect(ensureNotMuted.execute).not.toHaveBeenCalled();
+    });
+
     it('should upload photos, create a parking and return its id', async () => {
       const { useCase, parkingRepository, storageService } = makeUseCase();
 

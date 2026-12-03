@@ -1,3 +1,8 @@
+import type {
+  ParkingKind,
+  ParkingPricing,
+} from '../../../domain/types/parking.types';
+import { FreeConditionsResponseDto } from './FreeConditions.dto';
 import {
   IsBoolean,
   IsIn,
@@ -124,6 +129,15 @@ class ParkingItemDto {
   @ApiProperty({ example: 50 })
   totalSpots!: number;
 
+  @ApiProperty({ enum: ['parking', 'street'], example: 'parking' })
+  kind!: ParkingKind;
+
+  @ApiProperty({ enum: ['free', 'partial'], example: 'free' })
+  pricing!: ParkingPricing;
+
+  @ApiProperty({ type: FreeConditionsResponseDto })
+  freeConditions!: FreeConditionsResponseDto;
+
   @ApiProperty({ type: [String] })
   photos!: ReadonlyArray<string>;
 
@@ -147,6 +161,13 @@ class ParkingItemDto {
 
   @ApiProperty({ example: false })
   verified!: boolean;
+
+  @ApiProperty({
+    example: false,
+    description:
+      'Marked "à vérifier" by the team: show a badge, the parking stays listed',
+  })
+  toVerify!: boolean;
 
   @ApiProperty()
   createdAt!: Date;
@@ -177,6 +198,9 @@ export class FindNearbyParkingsOutputDto {
         id: parking.id,
         name: parking.name,
         totalSpots: parking.totalSpots,
+        kind: parking.kind,
+        pricing: parking.freeConditions.pricing,
+        freeConditions: FreeConditionsResponseDto.from(parking.freeConditions),
         photos: parking.photos,
         coordinates: {
           latitude: parking.coordinates.latitude,
@@ -190,6 +214,7 @@ export class FindNearbyParkingsOutputDto {
           score: score.netScore,
         },
         verified: score.isVerified,
+        toVerify: parking.isToVerify(),
         createdAt: parking.createdAt,
       };
     });

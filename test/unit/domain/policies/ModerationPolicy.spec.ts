@@ -4,6 +4,11 @@ import { RoleVO } from '../../../../src/domain/value-objects/Role.vo';
 import { RoleName } from '../../../../src/domain/types/role.types';
 import { CannotModerateSelfException } from '../../../../src/domain/exceptions/CannotModerateSelf.exception';
 import { InsufficientRankException } from '../../../../src/domain/exceptions/InsufficientRank.exception';
+import { CannotAppointMutedPersonException } from '../../../../src/domain/exceptions/CannotAppointMutedPerson.exception';
+import { HasAnotherTeamRoleException } from '../../../../src/domain/exceptions/HasAnotherTeamRole.exception';
+import type { AppointableRole } from '../../../../src/domain/types/team.types';
+import { CapabilityForAdminsOnlyException } from '../../../../src/domain/exceptions/CapabilityForAdminsOnly.exception';
+import { InvalidCapabilityExpiryException } from '../../../../src/domain/exceptions/InvalidCapabilityExpiry.exception';
 
 const roleOf = (name: RoleName): RoleVO =>
   RoleVO.create(name === 'user' ? null : name);
@@ -119,5 +124,347 @@ describe('ModerationPolicy', () => {
         }
       },
     );
+  });
+
+  describe('queueAccess (who sees a reported content in their queue)', () => {
+    // [actor, author, expected]: strictly lower rank only; a super-admin sees a super-admin's
+    // content read-only (nobody outranks them); a peer's or a higher rank's goes up the ladder.
+    it.each<[RoleName, RoleName, 'actionable' | 'read_only' | null]>([
+      ['user', 'user', null],
+      ['moderator', 'user', 'actionable'],
+      ['moderator', 'moderator', null],
+      ['moderator', 'admin', null],
+      ['moderator', 'super_admin', null],
+      ['admin', 'user', 'actionable'],
+      ['admin', 'moderator', 'actionable'],
+      ['admin', 'admin', null],
+      ['admin', 'super_admin', null],
+      ['super_admin', 'user', 'actionable'],
+      ['super_admin', 'moderator', 'actionable'],
+      ['super_admin', 'admin', 'actionable'],
+      ['super_admin', 'super_admin', 'read_only'],
+    ])('%s, content by a %s: %s', (actorRole, authorRole, expected) => {
+      expect(
+        ModerationPolicy.queueAccess(actor(actorRole), target(authorRole)),
+      ).toBe(expected);
+    });
+
+    it('should never make one’s own content actionable', () => {
+      expect(
+        ModerationPolicy.queueAccess(
+          actor('moderator', 'me'),
+          target('user', 'me'),
+        ),
+      ).toBeNull();
+      expect(
+        ModerationPolicy.queueAccess(
+          actor('super_admin', 'me'),
+          target('super_admin', 'me'),
+        ),
+      ).toBe('read_only');
+    });
+  });
+
+  describe('queueScope (the same rule as a filter on the author’s role)', () => {
+    it.each<[RoleName, RoleName[], RoleName[]]>([
+      ['user', [], []],
+      ['moderator', ['user'], []],
+      ['admin', ['user', 'moderator'], []],
+      ['super_admin', ['user', 'moderator', 'admin'], ['super_admin']],
+    ])('%s: actionable %j, read-only %j', (role, actionable, readOnly) => {
+      expect(ModerationPolicy.queueScope(actor(role))).toEqual({
+        actionableAuthorRoles: actionable,
+        readOnlyAuthorRoles: readOnly,
+      });
+    });
+
+    it.each(ROLES)(
+      'should agree with queueAccess for a %s, author by author',
+      (actorRole) => {
+        const scope = ModerationPolicy.queueScope(actor(actorRole));
+        for (const authorRole of ROLES) {
+          const access = ModerationPolicy.queueAccess(
+            actor(actorRole),
+            target(authorRole),
+          );
+          expect(scope.actionableAuthorRoles.includes(authorRole)).toBe(
+            access === 'actionable',
+          );
+          expect(scope.readOnlyAuthorRoles.includes(authorRole)).toBe(
+            access === 'read_only',
+          );
+        }
+      },
+    );
+  });
+
+  describe('logScope (who reads which log entries)', () => {
+    it('should let a moderator read only his own entries', () => {
+      expect(ModerationPolicy.logScope(actor('moderator', 'modo'))).toEqual({
+        kind: 'own',
+        actorId: 'modo',
+      });
+    });
+
+    it.each<RoleName>(['admin', 'super_admin'])(
+      'should let a %s read every entry',
+      (role) => {
+        expect(ModerationPolicy.logScope(actor(role))).toEqual({ kind: 'all' });
+      },
+    );
+
+    it('should check one entry with the same rule', () => {
+      expect(
+        ModerationPolicy.canReadLogEntry(actor('moderator', 'modo'), 'modo'),
+      ).toBe(true);
+      expect(
+        ModerationPolicy.canReadLogEntry(actor('moderator', 'modo'), 'other'),
+      ).toBe(false);
+      expect(
+        ModerationPolicy.canReadLogEntry(actor('admin'), 'github:ahmed'),
+      ).toBe(true);
+    });
+  });
+
+  describe('viewerOf (who sees hidden comments and photos)', () => {
+    it('should show an anonymous reader visible content only', () => {
+      expect(ModerationPolicy.viewerOf(null, 'comment')).toEqual({
+        userId: null,
+        seesHidden: false,
+      });
+    });
+
+    it('should let a plain user see only their own hidden content (by id)', () => {
+      expect(ModerationPolicy.viewerOf(actor('user', 'u-1'), 'photo')).toEqual({
+        userId: 'u-1',
+        seesHidden: false,
+      });
+    });
+
+    it.each(['moderator', 'admin', 'super_admin'] as const)(
+      'should let a %s see every hidden comment and photo',
+      (role) => {
+        expect(
+          ModerationPolicy.viewerOf(actor(role), 'comment').seesHidden,
+        ).toBe(true);
+        expect(ModerationPolicy.viewerOf(actor(role), 'photo').seesHidden).toBe(
+          true,
+        );
+      },
+    );
+  });
+  describe('canAppoint (who may give a team role to whom)', () => {
+    const candidate = (
+      name: RoleName,
+      isMuted = false,
+      userId = 'target-id',
+    ) => ({
+      ...target(name, userId),
+      isMuted,
+    });
+
+    // [actor, role given, current role of the person, allowed]
+    it.each<[RoleName, AppointableRole, RoleName, boolean]>([
+      ['super_admin', 'moderator', 'user', true],
+      ['super_admin', 'admin', 'user', true],
+      ['super_admin', 'admin', 'moderator', true],
+      ['super_admin', 'moderator', 'admin', false],
+      ['super_admin', 'admin', 'super_admin', false],
+      // Until the capabilities (PR 12), an admin has neither moderators.manage nor admins.manage.
+      ['admin', 'moderator', 'user', false],
+      ['admin', 'admin', 'user', false],
+      ['moderator', 'moderator', 'user', false],
+      ['user', 'moderator', 'user', false],
+    ])(
+      '%s appointing %s someone who is %s: %s',
+      (actorRole, role, current, allowed) => {
+        expect(
+          ModerationPolicy.canAppoint(
+            actor(actorRole),
+            candidate(current),
+            role,
+          ),
+        ).toBe(allowed);
+      },
+    );
+
+    it('refuses without the permission for that role', () => {
+      expect(() =>
+        ModerationPolicy.assertCanAppoint(
+          actor('admin'),
+          candidate('user'),
+          'admin',
+        ),
+      ).toThrow(InsufficientRankException);
+    });
+
+    it('refuses appointing oneself', () => {
+      expect(() =>
+        ModerationPolicy.assertCanAppoint(
+          actor('super_admin'),
+          candidate('super_admin', false, 'actor-id'),
+          'admin',
+        ),
+      ).toThrow(CannotModerateSelfException);
+    });
+
+    it('refuses turning an admin into a moderator (another team role)', () => {
+      expect(() =>
+        ModerationPolicy.assertCanAppoint(
+          actor('super_admin'),
+          candidate('admin'),
+          'moderator',
+        ),
+      ).toThrow(HasAnotherTeamRoleException);
+    });
+
+    it.each<AppointableRole>(['moderator', 'admin'])(
+      'refuses a person whose voice is cut, as %s (D7)',
+      (role) => {
+        expect(() =>
+          ModerationPolicy.assertCanAppoint(
+            actor('super_admin'),
+            candidate('user', true),
+            role,
+          ),
+        ).toThrow(CannotAppointMutedPersonException);
+      },
+    );
+  });
+
+  describe('canRemove (who may take a team role back)', () => {
+    it.each<[RoleName, RoleName, boolean]>([
+      ['super_admin', 'moderator', true],
+      ['super_admin', 'admin', true],
+      ['super_admin', 'super_admin', false],
+      ['super_admin', 'user', false],
+      ['admin', 'moderator', false],
+      ['moderator', 'moderator', false],
+    ])('%s removing a %s: %s', (actorRole, role, allowed) => {
+      expect(ModerationPolicy.canRemove(actor(actorRole), target(role))).toBe(
+        allowed,
+      );
+    });
+
+    it('never lets a super-admin remove themselves', () => {
+      expect(
+        ModerationPolicy.canRemove(
+          actor('super_admin'),
+          target('super_admin', 'actor-id'),
+        ),
+      ).toBe(false);
+    });
+  });
+
+  describe('teamScope (who sees whom in the « Équipe » tab)', () => {
+    it('shows the whole team to a super-admin', () => {
+      expect(ModerationPolicy.teamScope(actor('super_admin'))).toEqual([
+        'moderator',
+        'admin',
+        'super_admin',
+      ]);
+    });
+
+    it.each<RoleName>(['user', 'moderator', 'admin'])(
+      'shows nobody to a %s without moderators.manage',
+      (name) => {
+        expect(ModerationPolicy.teamScope(actor(name))).toEqual([]);
+        expect(
+          ModerationPolicy.canSeeTeamMember(actor(name), 'moderator'),
+        ).toBe(false);
+      },
+    );
+  });
+  describe('capabilities (who grants, who receives)', () => {
+    const managerAdmin = () =>
+      ActorVO.create('actor-id', roleOf('admin'), [
+        { capability: 'moderators.manage', expiresAt: null },
+      ]);
+
+    it('lets a super-admin manage an admin’s capabilities', () => {
+      expect(() =>
+        ModerationPolicy.assertCanManageCapabilities(
+          actor('super_admin'),
+          target('admin'),
+        ),
+      ).not.toThrow();
+    });
+
+    it.each<RoleName>(['user', 'moderator', 'admin'])(
+      'refuses a %s (no admins.manage, no re-delegation)',
+      (name) => {
+        expect(() =>
+          ModerationPolicy.assertCanManageCapabilities(
+            actor(name),
+            target('admin', 'other'),
+          ),
+        ).toThrow(InsufficientRankException);
+      },
+    );
+
+    it('refuses a super-admin on another super-admin, or on oneself', () => {
+      expect(() =>
+        ModerationPolicy.assertCanManageCapabilities(
+          actor('super_admin'),
+          target('super_admin'),
+        ),
+      ).toThrow(InsufficientRankException);
+      expect(() =>
+        ModerationPolicy.assertCanManageCapabilities(
+          actor('super_admin'),
+          target('super_admin', 'actor-id'),
+        ),
+      ).toThrow(CannotModerateSelfException);
+    });
+
+    it.each<RoleName>(['user', 'moderator'])(
+      'gives no capability to a %s (D5)',
+      (name) => {
+        expect(() =>
+          ModerationPolicy.assertCanReceiveCapability(
+            target(name),
+            null,
+            new Date(),
+          ),
+        ).toThrow(CapabilityForAdminsOnlyException);
+      },
+    );
+
+    it('refuses an end date that is not in the future', () => {
+      const now = new Date('2026-12-02T10:00:00Z');
+
+      expect(() =>
+        ModerationPolicy.assertCanReceiveCapability(target('admin'), now, now),
+      ).toThrow(InvalidCapabilityExpiryException);
+      expect(() =>
+        ModerationPolicy.assertCanReceiveCapability(
+          target('admin'),
+          new Date('2026-12-03T10:00:00Z'),
+          now,
+        ),
+      ).not.toThrow();
+    });
+
+    it('lets an admin with moderators.manage appoint and remove moderators, and see them only', () => {
+      const admin = managerAdmin();
+
+      expect(
+        ModerationPolicy.canAppoint(
+          admin,
+          { ...target('user'), isMuted: false },
+          'moderator',
+        ),
+      ).toBe(true);
+      expect(
+        ModerationPolicy.canAppoint(
+          admin,
+          { ...target('user'), isMuted: false },
+          'admin',
+        ),
+      ).toBe(false);
+      expect(ModerationPolicy.canRemove(admin, target('moderator'))).toBe(true);
+      expect(ModerationPolicy.canRemove(admin, target('admin'))).toBe(false);
+      expect(ModerationPolicy.teamScope(admin)).toEqual(['moderator']);
+    });
   });
 });

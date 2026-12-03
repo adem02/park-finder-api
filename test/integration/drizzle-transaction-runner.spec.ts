@@ -24,8 +24,10 @@ describe('DrizzleTransactionRunner (integration)', () => {
   let log: DrizzleModerationLog;
 
   const entryFor = (targetUserId: string) =>
-    ModerationEntry.moderatorAppointed({
+    ModerationEntry.appointed({
       id: `entry-${targetUserId}`,
+      role: 'moderator',
+      previousRole: 'user',
       actor: ActorVO.create('admin-1', RoleVO.create('super_admin')),
       targetUserId,
       at: new Date(),
