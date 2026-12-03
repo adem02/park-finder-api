@@ -84,13 +84,20 @@ export class GetUserProfileUseCase {
       throw new ResourceNotFoundException(`User with id ${userId} not found`);
     }
 
-    const [stats, badges, rank, recentParkings, actor] = await Promise.all([
-      this.userRepository.findStatsByUserId(userId),
-      this.badgeRepository.findByUserId(userId),
-      this.leaderboardRepository.getUserRankInfo(userId, getCurrentYearMonth()),
-      this.parkingRepository.findByUserId(userId),
-      this.resolveActor.execute({ userId }),
-    ]);
+    // Everything that does not depend on the role, read together (audit Slow 4G, lot 3).
+    const [stats, badges, rank, recentParkings, actor, notLifted, decisions] =
+      await Promise.all([
+        this.userRepository.findStatsByUserId(userId),
+        this.badgeRepository.findByUserId(userId),
+        this.leaderboardRepository.getUserRankInfo(
+          userId,
+          getCurrentYearMonth(),
+        ),
+        this.parkingRepository.findByUserId(userId, RECENT_PARKINGS_LIMIT),
+        this.resolveActor.execute({ userId }),
+        this.sanctionRepository.findNotLifted(userId),
+        this.moderatedContentRepository.findDecidedContentsOf(userId),
+      ]);
 
     // Same scope as the queue itself: only what this person may act on is counted.
     const pendingReports = actor.can('reports.review')
@@ -100,10 +107,6 @@ export class GetUserProfileUseCase {
       : null;
 
     const now = new Date();
-    const [notLifted, decisions] = await Promise.all([
-      this.sanctionRepository.findNotLifted(userId),
-      this.moderatedContentRepository.findDecidedContentsOf(userId),
-    ]);
 
     return {
       user,

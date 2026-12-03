@@ -162,7 +162,8 @@ export class GetParkingDetailsOutputDTO {
   readonly updatedAt?: Date;
 
   constructor(response: GetParkingDetailsResponse) {
-    const { parking, latestReport, votes, userVote, recentComments } = response;
+    const { parking, latestReport, voteCounts, userVote, recentComments } =
+      response;
     const { addedBy } = parking;
 
     this.id = parking.id;
@@ -198,12 +199,9 @@ export class GetParkingDetailsOutputDTO {
           }
         : { availableSpots: null, reportedAt: null, isRecent: false };
 
-    const upvotes = votes.filter(
-      (vote) => vote.voteType === VoteType.UPVOTE,
-    ).length;
     this.votes = {
-      upvotes,
-      downvotes: votes.length - upvotes,
+      upvotes: voteCounts.upvotes,
+      downvotes: voteCounts.downvotes,
       userVote: userVote?.voteType ?? null,
     };
 

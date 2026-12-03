@@ -99,6 +99,13 @@
       "when": 1796249036139,
       "tag": "0013_add_partial_free",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796332631221,
+      "tag": "0014_add_lookup_indexes",
+      "breakpoints": true
     }
   ]
 }

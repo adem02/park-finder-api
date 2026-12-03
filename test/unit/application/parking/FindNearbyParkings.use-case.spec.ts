@@ -4,7 +4,6 @@ import { User } from '../../../../src/domain/entities/User';
 import { PointsBalanceVO } from '../../../../src/domain/value-objects/PointsBalance.vo';
 import { CoordinatesVO } from '../../../../src/domain/value-objects/Coordinates.vo';
 import { ParkingScoreVO } from '../../../../src/domain/value-objects/ParkingScore.vo';
-import { AvailabilityReport } from '../../../../src/domain/entities/AvailabilityReport';
 import { NearbyParkLimitByRadius } from '../../../../src/domain/constants/parking.constants';
 import type { ParkingRepository } from '../../../../src/application/gateway/Parking.repository';
 import type {
@@ -35,19 +34,6 @@ const makeParking = (
     coordinates: CoordinatesVO.reconstruct(9.537, -13.6773),
     addedBy: makeUser(),
     createdAt: overrides.createdAt ?? new Date('2026-01-01'),
-  });
-
-const makeReport = (
-  parking: Parking,
-  availableSpots: number,
-  reportedAt: Date = new Date(),
-) =>
-  AvailabilityReport.reconstitute({
-    id: `report-${parking.id}`,
-    parking,
-    reportedBy: makeUser(),
-    availableSpots,
-    reportedAt,
   });
 
 const makeItem = (
@@ -125,60 +111,24 @@ describe('FindNearbyParkingsUseCase', () => {
       },
     );
 
-    it('should filter by minSpots', async () => {
-      const items = [
-        makeItem(makeParking('p-small', { totalSpots: 3 })),
-        makeItem(makeParking('p-big', { totalSpots: 20 })),
-      ];
-      const { useCase } = makeUseCase({
-        findNearByWithDetails: jest.fn().mockResolvedValue(items),
-      });
+    it('should hand the filters to the repository, applied before the limit', async () => {
+      const findNearByWithDetails = jest.fn().mockResolvedValue([]);
+      const { useCase } = makeUseCase({ findNearByWithDetails });
 
-      const result = await useCase.execute({ ...validRequest, minSpots: 10 });
-
-      expect(result.items.map((i) => i.parking.id)).toEqual(['p-big']);
-    });
-
-    it('should filter by availableOnly using non-expired report with spots > 0', async () => {
-      const pA = makeParking('p-a');
-      const pB = makeParking('p-b');
-      const pC = makeParking('p-c');
-      const items = [
-        makeItem(pA, { latestReport: makeReport(pA, 5) }),
-        makeItem(pB, { latestReport: makeReport(pB, 0) }),
-        makeItem(pC, { latestReport: null }),
-      ];
-      const { useCase } = makeUseCase({
-        findNearByWithDetails: jest.fn().mockResolvedValue(items),
-      });
-
-      const result = await useCase.execute({
+      await useCase.execute({
         ...validRequest,
+        minSpots: 10,
         availableOnly: true,
-      });
-
-      expect(result.items.map((i) => i.parking.id)).toEqual(['p-a']);
-    });
-
-    it('should filter by verifiedOnly using score', async () => {
-      const items = [
-        makeItem(makeParking('p-low'), {
-          score: ParkingScoreVO.create(2, 0),
-        }),
-        makeItem(makeParking('p-high'), {
-          score: ParkingScoreVO.create(20, 1),
-        }),
-      ];
-      const { useCase } = makeUseCase({
-        findNearByWithDetails: jest.fn().mockResolvedValue(items),
-      });
-
-      const result = await useCase.execute({
-        ...validRequest,
         verifiedOnly: true,
       });
 
-      expect(result.items.map((i) => i.parking.id)).toEqual(['p-high']);
+      expect(findNearByWithDetails).toHaveBeenCalledWith(expect.anything(), {
+        radius: validRequest.radius,
+        limit: expect.any(Number) as number,
+        minSpots: 10,
+        available: true,
+        verified: true,
+      });
     });
 
     it('should sort by distance ascending by default', async () => {

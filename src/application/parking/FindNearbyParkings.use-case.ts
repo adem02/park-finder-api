@@ -49,31 +49,20 @@ export class FindNearbyParkingsUseCase {
       coordinates.longitude,
     );
 
+    // Filters applied by the database before the limit (audit Slow 4G, lot 3): a filtered search
+    // finds every match within the radius, not only among the N nearest parkings.
     const items = await this.parkingRepository.findNearByWithDetails(
       userLocation,
       {
         radius,
         limit: NearbyParkLimitByRadius(radius),
+        minSpots,
+        available: availableOnly,
+        verified: verifiedOnly,
       },
     );
 
-    const filtered = items.filter((item) => {
-      if (minSpots !== undefined && item.parking.totalSpots < minSpots) {
-        return false;
-      }
-      if (availableOnly) {
-        const report = item.latestReport;
-        if (!report || report.isExpired || report.availableSpots <= 0) {
-          return false;
-        }
-      }
-      if (verifiedOnly && !item.score.isVerified) {
-        return false;
-      }
-      return true;
-    });
-
-    const sorted = this.sortItems(filtered, sort);
+    const sorted = this.sortItems(items, sort);
 
     return { items: sorted };
   }

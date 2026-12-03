@@ -17,7 +17,8 @@ export interface ParkingRepository {
   ): Promise<NearbyParkingItem[]>;
   findById(id: string): Promise<Parking | null>;
   create(parking: Parking): Promise<void>;
-  findByUserId(userId: string): Promise<ParkingWithScore[]>;
+  /** The person's parkings, most recent first; `limit` keeps only the first ones (profile). */
+  findByUserId(userId: string, limit?: number): Promise<ParkingWithScore[]>;
   deleteById(id: string): Promise<void>;
   /**
    * Inside a transaction: holds the parking row until the transaction ends, so concurrent
