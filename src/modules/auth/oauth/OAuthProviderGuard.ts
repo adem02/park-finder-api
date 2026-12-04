@@ -1,17 +1,28 @@
-import { ExecutionContext, Injectable, mixin, type Type } from '@nestjs/common';
+import {
+  ExecutionContext,
+  Injectable,
+  Logger,
+  mixin,
+  type Type,
+} from '@nestjs/common';
 import { AuthGuard, type IAuthGuard } from '@nestjs/passport';
 import { OAuthProviders, type OAuthProvider } from './OAuthProviders';
+import { describeOAuthFailure } from './oauth-failure';
 
 /**
  * Passport guard for a social provider that never answers with a JSON error:
  * the flow is a browser navigation, so the controller redirects back to the PWA
  * with an error code instead.
  * - Provider not configured: the guard lets the request through without a user.
- * - Consent refused, invalid state, provider error: no user either.
+ * - Consent refused, invalid state, provider error: no user either. The reason is logged (the
+ *   provider's error code, never the authorization code nor a token), otherwise a failure
+ *   such as a wrong client secret leaves no trace.
  */
 export function OAuthProviderGuard(provider: OAuthProvider): Type<IAuthGuard> {
   @Injectable()
   class Guard extends AuthGuard(provider) {
+    private readonly logger = new Logger('OAuth');
+
     constructor(private readonly providers: OAuthProviders) {
       super();
     }
@@ -20,13 +31,28 @@ export function OAuthProviderGuard(provider: OAuthProvider): Type<IAuthGuard> {
       if (!this.providers.isConfigured(provider)) return true;
       try {
         return (await super.canActivate(context)) as boolean;
-      } catch {
+      } catch (error) {
+        this.logFailure(error, undefined);
         return true;
       }
     }
 
-    handleRequest<TUser>(_error: unknown, user: TUser): TUser | null {
+    handleRequest<TUser>(
+      error: unknown,
+      user: TUser,
+      info?: unknown,
+    ): TUser | null {
+      if (!user) this.logFailure(error, info);
       return user || null;
+    }
+
+    private logFailure(error: unknown, info: unknown): void {
+      const failure = describeOAuthFailure(error, info);
+      this.logger.warn({
+        msg: `${provider} sign-in failed: ${failure.code ?? failure.kind}`,
+        provider,
+        ...failure,
+      });
     }
 
     /**
