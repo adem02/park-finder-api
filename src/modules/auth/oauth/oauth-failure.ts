@@ -8,6 +8,8 @@ export interface OAuthFailure {
   status?: number;
   /** Short reason, cut before any query parameters and at 200 characters. */
   reason?: string;
+  /** Database constraint that refused a write (e.g. users_email_unique): its name, never the value. */
+  constraint?: string;
 }
 
 const MAX_REASON_LENGTH = 200;
@@ -39,12 +41,15 @@ export function describeOAuthFailure(
   if (error instanceof Error) {
     const oauthError = field(error, 'oauthError');
     const code = field(error, 'code');
+    // Drizzle wraps the database error: the constraint name is on its cause.
+    const constraint = field(field(error, 'cause'), 'constraint');
     // The provider's own HTTP status (TokenError.status is Passport's default 500: not kept).
     const status = field(oauthError, 'statusCode');
     return {
       kind: error.name,
       ...(typeof code === 'string' && { code }),
       ...(typeof status === 'number' && { status }),
+      ...(typeof constraint === 'string' && { constraint }),
       ...(safeReason(error.message) !== undefined && {
         reason: safeReason(error.message),
       }),

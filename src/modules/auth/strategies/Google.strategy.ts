@@ -40,6 +40,8 @@ export class GoogleStrategy extends PassportStrategy(Strategy) {
       provider: 'google',
       providerId: profile.id,
       email: profile.emails?.[0]?.value,
+      // Google says whether it checked the address: only then may we link an existing account.
+      emailVerified: profile.emails?.[0]?.verified === true,
       firstName: profile.name?.givenName,
       lastName: profile.name?.familyName,
       photoUrl: profile.photos?.[0]?.value,

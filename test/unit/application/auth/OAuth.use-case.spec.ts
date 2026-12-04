@@ -6,6 +6,7 @@ import type { UserRepository } from '../../../../src/application/gateway/User.re
 import type { CredentialsRepository } from '../../../../src/application/gateway/Credentials.repository';
 import { makeSessionIssuer } from './support/session-issuer.mock';
 import type { Logger } from '../../../../src/common/interfaces/Logger';
+import { OAuthEmailNotVerifiedException } from '../../../../src/domain/exceptions/OAuthEmailNotVerified.exception';
 
 const makeUser = (
   overrides: Partial<{ id: string; username: string; email: string }> = {},
@@ -98,6 +99,61 @@ const googleRequest = {
 };
 
 describe('OAuthUseCase', () => {
+  describe('execute — an account already has this email (signed up with a password)', () => {
+    it('links the Google sign-in to that account when Google verified the address', async () => {
+      const owner = makeUser({ id: 'user-7', username: 'jeandupont' });
+      const { useCase, userRepository, credentialsRepository, sessionIssuer } =
+        makeUseCase({
+          userRepository: { findByEmail: jest.fn().mockResolvedValue(owner) },
+        });
+
+      const result = await useCase.execute({
+        ...googleRequest,
+        emailVerified: true,
+      });
+
+      expect(userRepository.findByEmail).toHaveBeenCalledWith(
+        'john@example.com',
+      );
+      expect(credentialsRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-7',
+          provider: 'google',
+          providerId: 'google-123',
+        }),
+      );
+      expect(userRepository.create).not.toHaveBeenCalled();
+      expect(sessionIssuer.start).toHaveBeenCalledWith('user-7');
+      expect(result.user).toBe(owner);
+    });
+
+    it('refuses when Google did not verify the address (anyone could claim the account)', async () => {
+      const { useCase, userRepository, credentialsRepository, sessionIssuer } =
+        makeUseCase({
+          userRepository: {
+            findByEmail: jest.fn().mockResolvedValue(makeUser()),
+          },
+        });
+
+      await expect(
+        useCase.execute({ ...googleRequest, emailVerified: false }),
+      ).rejects.toThrow(OAuthEmailNotVerifiedException);
+      expect(credentialsRepository.create).not.toHaveBeenCalled();
+      expect(userRepository.create).not.toHaveBeenCalled();
+      expect(sessionIssuer.start).not.toHaveBeenCalled();
+    });
+
+    it('creates a new account when nobody has the address', async () => {
+      const { useCase, userRepository } = makeUseCase({
+        userRepository: { findByEmail: jest.fn().mockResolvedValue(null) },
+      });
+
+      await useCase.execute({ ...googleRequest, emailVerified: true });
+
+      expect(userRepository.create).toHaveBeenCalled();
+    });
+  });
+
   describe('execute — existing user', () => {
     it('should return existing user and access token', async () => {
       const existingCredentials = makeCredentials();
