@@ -1,0 +1,61 @@
+import { InternalOAuthError, TokenError } from 'passport-oauth2';
+import { describeOAuthFailure } from '../../../../src/modules/auth/oauth/oauth-failure';
+
+describe('describeOAuthFailure: why a social sign-in failed, without secrets', () => {
+  it('gives the provider code when the token exchange is refused (wrong client secret)', () => {
+    const error = new TokenError('Unauthorized', 'invalid_client');
+
+    expect(describeOAuthFailure(error, undefined)).toEqual({
+      kind: 'TokenError',
+      code: 'invalid_client',
+      reason: 'Unauthorized',
+    });
+  });
+
+  it('gives the HTTP status when the provider answers an error without a code', () => {
+    const error = new InternalOAuthError('Failed to fetch user profile', {
+      statusCode: 401,
+      data: 'nope',
+    });
+
+    expect(describeOAuthFailure(error, undefined)).toEqual({
+      kind: 'InternalOAuthError',
+      status: 401,
+      reason: 'Failed to fetch user profile',
+    });
+  });
+
+  it('cuts a database message before its parameters (emails, names) and shortens it', () => {
+    const error = new Error(
+      `Failed query: insert into "users" values ($1, $2) params: abc,jean@example.com ${'x'.repeat(300)}`,
+    );
+
+    const failure = describeOAuthFailure(error, undefined);
+
+    expect(failure.reason).toBe(
+      'Failed query: insert into "users" values ($1, $2)',
+    );
+    expect(JSON.stringify(failure)).not.toContain('@example.com');
+  });
+
+  it('keeps any message under 200 characters', () => {
+    const failure = describeOAuthFailure(new Error('y'.repeat(500)), undefined);
+
+    expect(failure.reason).toHaveLength(200);
+  });
+
+  it('reports a refusal (consent denied, state mismatch) from Passport info', () => {
+    expect(
+      describeOAuthFailure(null, {
+        message: 'Unable to verify authorization request state.',
+      }),
+    ).toEqual({
+      kind: 'Refused',
+      reason: 'Unable to verify authorization request state.',
+    });
+  });
+
+  it('says only « no user » when Passport gives nothing more', () => {
+    expect(describeOAuthFailure(null, undefined)).toEqual({ kind: 'NoUser' });
+  });
+});
