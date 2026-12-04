@@ -18,7 +18,7 @@ import type { IssuedRefreshToken, AccessToken } from '../types/auth.types';
 import { SessionIssuer } from './SessionIssuer';
 import type { Logger } from '../../common/interfaces/Logger';
 import { UsernamePolicy } from '../../domain/policies/UsernamePolicy';
-import { OAuthEmailNotVerifiedException } from '../../domain/exceptions/OAuthEmailNotVerified.exception';
+import { OAuthEmailAlreadyUsedException } from '../../domain/exceptions/OAuthEmailAlreadyUsed.exception';
 
 const USERNAME_SUFFIX_ATTEMPTS = 5;
 
@@ -26,8 +26,6 @@ export interface OAuthRequest {
   provider: 'google' | 'apple';
   providerId: string;
   email?: string;
-  /** The provider checked that the address belongs to this person (Google: email_verified). */
-  emailVerified?: boolean;
   firstName?: string;
   lastName?: string;
   photoUrl?: string;
@@ -124,35 +122,16 @@ export class OAuthUseCase {
   }
 
   /**
-   * An account already has this address (signed up with email and password): the provider sign-in
-   * is linked to it instead of creating a duplicate the database would refuse (decided with
-   * Ahmed, 2026-12-04). Only for an address the provider verified; otherwise refused.
+   * An account already has this address (signed up with email and password): refused with a clear
+   * message (decided with Ahmed, 2026-12-04). Linking it automatically would let someone who
+   * signed up first with another person's address keep a way into that person's account, since
+   * sign-up does not verify the address. Linking from the profile, once signed in, comes later.
    */
-  private async linkToAccountWithSameEmail(
-    request: OAuthRequest,
-  ): Promise<User | null> {
-    if (!request.email) return null;
-    const owner = await this.userRepository.findByEmail(request.email);
-    if (!owner) return null;
-    if (!request.emailVerified) {
-      throw new OAuthEmailNotVerifiedException();
+  private async refuseEmailAlreadyUsed(request: OAuthRequest): Promise<void> {
+    if (!request.email) return;
+    if (await this.userRepository.findByEmail(request.email)) {
+      throw new OAuthEmailAlreadyUsedException();
     }
-
-    await this.credentialsRepository.create(
-      UserCredentials.create({
-        id: UuidGenerator.Generate(),
-        userId: owner.id,
-        provider: request.provider,
-        providerId: request.providerId,
-        firstName: request.firstName,
-        lastName: request.lastName,
-        photoUrl: request.photoUrl,
-      }),
-    );
-    this.logger.log(
-      `OAuth ${request.provider} linked to the existing account ${owner.id} (same verified email)`,
-    );
-    return owner;
   }
 
   async execute(request: OAuthRequest): Promise<OAuthResponse> {
@@ -161,10 +140,10 @@ export class OAuthUseCase {
       request.providerId,
     );
 
+    if (!existing) await this.refuseEmailAlreadyUsed(request);
     const user = existing
       ? await this.findExistingUser(existing.userId)
-      : ((await this.linkToAccountWithSameEmail(request)) ??
-        (await this.createUserFromOAuth(request)));
+      : await this.createUserFromOAuth(request);
 
     const { accessToken, refreshToken } = await this.sessionIssuer.start(
       user.id,

@@ -1,5 +1,11 @@
 import { InternalOAuthError, TokenError } from 'passport-oauth2';
-import { describeOAuthFailure } from '../../../../src/modules/auth/oauth/oauth-failure';
+import type { Request } from 'express';
+import {
+  describeOAuthFailure,
+  rememberOAuthFailure,
+  rememberedOAuthFailure,
+} from '../../../../src/modules/auth/oauth/oauth-failure';
+import { OAuthEmailAlreadyUsedException } from '../../../../src/domain/exceptions/OAuthEmailAlreadyUsed.exception';
 
 describe('describeOAuthFailure: why a social sign-in failed, without secrets', () => {
   it('gives the provider code when the token exchange is refused (wrong client secret)', () => {
@@ -74,5 +80,23 @@ describe('describeOAuthFailure: why a social sign-in failed, without secrets', (
 
   it('says only « no user » when Passport gives nothing more', () => {
     expect(describeOAuthFailure(null, undefined)).toEqual({ kind: 'NoUser' });
+  });
+});
+
+describe('rememberOAuthFailure: the failures the login page explains on their own', () => {
+  it('keeps « address already used » for the callback', () => {
+    const request = {} as Request;
+
+    rememberOAuthFailure(request, new OAuthEmailAlreadyUsedException());
+
+    expect(rememberedOAuthFailure(request)).toBe('google_email_taken');
+  });
+
+  it('keeps nothing for any other failure (generic message)', () => {
+    const request = {} as Request;
+
+    rememberOAuthFailure(request, new Error('boom'));
+
+    expect(rememberedOAuthFailure(request)).toBeUndefined();
   });
 });
