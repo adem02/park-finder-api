@@ -18,6 +18,9 @@ import { RefreshTokenCookie } from '../../../../src/modules/auth/RefreshTokenCoo
 import { GoogleOAuthGuard } from '../../../../src/modules/auth/oauth/OAuthProviderGuard';
 import { OAuthProviders } from '../../../../src/modules/auth/oauth/OAuthProviders';
 import { OAuthRedirect } from '../../../../src/modules/auth/oauth/OAuthRedirect';
+import type { Request } from 'express';
+import { rememberOAuthFailure } from '../../../../src/modules/auth/oauth/oauth-failure';
+import { OAuthEmailAlreadyUsedException } from '../../../../src/domain/exceptions/OAuthEmailAlreadyUsed.exception';
 
 const EXPIRES_AT = new Date('2026-12-21T12:00:00Z');
 const session = (value: string) => ({
@@ -39,6 +42,8 @@ describe('AuthController (HTTP, cookies)', () => {
   const oauthProviders = { isConfigured: jest.fn().mockReturnValue(true) };
   /** Stands in for passport: the user the Google strategy would have produced (or none). */
   let googleUser: unknown = null;
+  /** The error the strategy would have raised, handed to the guard like passport does. */
+  let googleError: unknown = null;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -63,8 +68,9 @@ describe('AuthController (HTTP, cookies)', () => {
       .overrideGuard(GoogleOAuthGuard)
       .useValue({
         canActivate: (context: ExecutionContext) => {
-          context.switchToHttp().getRequest<{ user: unknown }>().user =
-            googleUser;
+          const req = context.switchToHttp().getRequest<Request>();
+          (req as unknown as { user: unknown }).user = googleUser;
+          if (!googleUser) rememberOAuthFailure(req, googleError);
           return true;
         },
       })
@@ -83,6 +89,7 @@ describe('AuthController (HTTP, cookies)', () => {
     jest.clearAllMocks();
     oauthProviders.isConfigured.mockReturnValue(true);
     googleUser = null;
+    googleError = null;
   });
 
   it('login returns the access token in the body and the refresh token in an httpOnly cookie', async () => {
@@ -180,6 +187,19 @@ describe('AuthController (HTTP, cookies)', () => {
 
       expect(response.headers.location).toBe(
         'http://localhost:5190/login?oauthError=google_failed',
+      );
+      expect(setCookies(response)).toEqual([]);
+    });
+
+    it('callback when the address already has an account: its own error code, sign in with the password', async () => {
+      googleError = new OAuthEmailAlreadyUsedException();
+
+      const response = await request(app.getHttpServer())
+        .get('/auth/google/callback?code=abc&state=xyz')
+        .expect(302);
+
+      expect(response.headers.location).toBe(
+        'http://localhost:5190/login?oauthError=google_email_taken',
       );
       expect(setCookies(response)).toEqual([]);
     });

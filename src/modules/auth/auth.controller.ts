@@ -34,6 +34,7 @@ import { RefreshTokenCookie } from './RefreshTokenCookie';
 import { AppleOAuthGuard, GoogleOAuthGuard } from './oauth/OAuthProviderGuard';
 import { OAuthProviders } from './oauth/OAuthProviders';
 import { OAuthRedirect } from './oauth/OAuthRedirect';
+import { rememberedOAuthFailure } from './oauth/oauth-failure';
 
 /**
  * Every login (register, password, OAuth) returns the access token in the body
@@ -104,12 +105,14 @@ export class AuthController {
   googleCallback(@Req() req: Request, @Res() res: Response) {
     const response = req.user as unknown as OAuthResponse | null | undefined;
     if (!response) {
-      // Consent refused, invalid state or provider error.
+      // Address already used by an account (its own message), otherwise consent refused,
+      // invalid state or provider error.
       this.oauthRedirect.failure(
         res,
-        this.oauthProviders.isConfigured('google')
-          ? 'google_failed'
-          : 'google_unavailable',
+        rememberedOAuthFailure(req) ??
+          (this.oauthProviders.isConfigured('google')
+            ? 'google_failed'
+            : 'google_unavailable'),
       );
       return;
     }

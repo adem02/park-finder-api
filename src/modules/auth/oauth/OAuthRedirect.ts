@@ -4,7 +4,11 @@ import type { Response } from 'express';
 import appConfig from '../../../config/app.config';
 
 /** Error codes the PWA understands on its login page (`?oauthError=`). */
-export type OAuthErrorCode = 'google_unavailable' | 'google_failed';
+export type OAuthErrorCode =
+  | 'google_unavailable'
+  | 'google_failed'
+  /** An account already has the Google address: sign in with the password. */
+  | 'google_email_taken';
 
 /** Where the browser goes back to after a social sign-in. No token ever travels in the URL. */
 @Injectable()

@@ -7,7 +7,8 @@ import {
 } from '@nestjs/common';
 import { AuthGuard, type IAuthGuard } from '@nestjs/passport';
 import { OAuthProviders, type OAuthProvider } from './OAuthProviders';
-import { describeOAuthFailure } from './oauth-failure';
+import type { Request } from 'express';
+import { describeOAuthFailure, rememberOAuthFailure } from './oauth-failure';
 
 /**
  * Passport guard for a social provider that never answers with a JSON error:
@@ -41,8 +42,17 @@ export function OAuthProviderGuard(provider: OAuthProvider): Type<IAuthGuard> {
       error: unknown,
       user: TUser,
       info?: unknown,
+      context?: ExecutionContext,
     ): TUser | null {
-      if (!user) this.logFailure(error, info);
+      if (!user) {
+        this.logFailure(error, info);
+        if (context) {
+          rememberOAuthFailure(
+            context.switchToHttp().getRequest<Request>(),
+            error,
+          );
+        }
+      }
       return user || null;
     }
 
