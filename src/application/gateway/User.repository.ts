@@ -10,6 +10,7 @@ export interface UserRepository {
   findById(id: string): Promise<User | null>;
   /** Case-insensitive: « Ahmed » and « ahmed » are the same username. */
   findByUsername(username: string): Promise<User | null>;
+  /** Case-insensitive, like the username. */
   findByEmail(email: string): Promise<User | null>;
   create(user: User): Promise<void>;
   /**

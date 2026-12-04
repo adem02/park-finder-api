@@ -38,6 +38,23 @@ describe('describeOAuthFailure: why a social sign-in failed, without secrets', (
     expect(JSON.stringify(failure)).not.toContain('@example.com');
   });
 
+  it('names the database constraint that refused the write, never its value', () => {
+    const error = new Error(
+      'Failed query: insert into "users" values ($1) params: jean@example.com',
+      {
+        cause: Object.assign(new Error('duplicate key'), {
+          code: '23505',
+          constraint: 'users_email_unique',
+        }),
+      },
+    );
+
+    const failure = describeOAuthFailure(error, undefined);
+
+    expect(failure.constraint).toBe('users_email_unique');
+    expect(JSON.stringify(failure)).not.toContain('@example.com');
+  });
+
   it('keeps any message under 200 characters', () => {
     const failure = describeOAuthFailure(new Error('y'.repeat(500)), undefined);
 

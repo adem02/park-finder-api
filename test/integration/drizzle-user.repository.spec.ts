@@ -64,6 +64,14 @@ describe('DrizzleUserRepository (integration)', () => {
       expect(user).not.toBeNull();
       expect(user?.email).toBe('bob@test.local');
     });
+
+    it('ignores the case: Google gives the address in lower case', async () => {
+      await factory.user().withEmail('Jean.Dupont@Test.local').create();
+
+      const user = await repository.findByEmail('jean.dupont@test.local');
+
+      expect(user?.email).toBe('Jean.Dupont@Test.local');
+    });
   });
 
   describe('updatePointsById', () => {
