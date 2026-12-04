@@ -64,7 +64,8 @@ export class DrizzleUserRepository implements UserRepository {
     const [row] = await this.drizzleService.db
       .select()
       .from(users)
-      .where(eq(users.email, email))
+      // Case-insensitive: « Jean.Dupont@Gmail.com » at sign-up is the address Google gives in lower case.
+      .where(sql`lower(${users.email}) = lower(${email})`)
       .limit(1);
 
     return row ? UserMapper.toDomain(row) : null;
