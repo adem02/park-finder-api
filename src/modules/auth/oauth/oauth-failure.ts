@@ -1,3 +1,7 @@
+import type { Request } from 'express';
+import { OAuthEmailAlreadyUsedException } from '../../../domain/exceptions/OAuthEmailAlreadyUsed.exception';
+import type { OAuthErrorCode } from './OAuthRedirect';
+
 /** What we log when a social sign-in fails: enough to know why, nothing personal or secret. */
 export interface OAuthFailure {
   /** Error class (TokenError, InternalOAuthError…) or `Refused` / `NoUser`. */
@@ -60,4 +64,22 @@ export function describeOAuthFailure(
     return { kind: 'Refused', reason: safeReason(message) };
   }
   return { kind: 'NoUser' };
+}
+
+/** The failure the PWA can explain better than « cancelled or failed », kept on the request. */
+type RequestWithOAuthFailure = Request & { oauthFailureCode?: OAuthErrorCode };
+
+/** Called by the OAuth guard: remembers a failure with its own message for the controller. */
+export function rememberOAuthFailure(request: Request, error: unknown): void {
+  if (error instanceof OAuthEmailAlreadyUsedException) {
+    (request as RequestWithOAuthFailure).oauthFailureCode =
+      'google_email_taken';
+  }
+}
+
+/** Read by the callback: the specific failure code, if the guard remembered one. */
+export function rememberedOAuthFailure(
+  request: Request,
+): OAuthErrorCode | undefined {
+  return (request as RequestWithOAuthFailure).oauthFailureCode;
 }
