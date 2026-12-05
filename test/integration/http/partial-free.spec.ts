@@ -143,4 +143,19 @@ describe('Partially free spots: structured conditions (HTTP integration)', () =>
     };
     expect(parkings).toEqual([]);
   });
+
+  it('filters the search by pricing, and refuses an unknown value (400)', async () => {
+    const token = await signedIn();
+    const free = await testApp.factory.parking().create();
+    const partial = await testApp.factory.parking().partiallyFree().create();
+    const idsFor = async (pricing: string) =>
+      (
+        (await get(token, `/parkings${NEAR}&pricing=${pricing}`).expect(200))
+          .body as { parkings: { id: string }[] }
+      ).parkings.map((parking) => parking.id);
+
+    expect(await idsFor('free')).toEqual([free.id]);
+    expect(await idsFor('partial')).toEqual([partial.id]);
+    await get(token, `/parkings${NEAR}&pricing=gratuit`).expect(400);
+  });
 });

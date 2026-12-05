@@ -121,6 +121,7 @@ export class ParkingController {
       minSpots: query.minSpots,
       availableOnly: query.availableOnly,
       verifiedOnly: query.verifiedOnly,
+      pricing: query.pricing,
       sort: query.sort,
     });
 
