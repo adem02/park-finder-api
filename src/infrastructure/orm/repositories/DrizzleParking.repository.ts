@@ -94,6 +94,7 @@ export class DrizzleParkingRepository implements ParkingRepository {
       minSpots,
       available,
       verified,
+      pricing,
     } = options;
 
     const result = await this.drizzleService.db.execute<NearbyRow>(sql`
@@ -125,6 +126,7 @@ export class DrizzleParkingRepository implements ParkingRepository {
       WHERE ST_DWithin(p.location, ref.point, ${radius})
         ${minSpots !== undefined ? sql`AND p."totalSpots" >= ${minSpots}` : sql``}
         ${verified ? sql`AND (v.upvotes - v.downvotes) > ${VERIFIED_THRESHOLD}` : sql``}
+        ${pricing ? sql`AND p.pricing = ${pricing}` : sql``}
         ${
           available
             ? sql`AND r."availableSpots" > 0

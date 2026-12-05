@@ -5,6 +5,7 @@ import { CoordinatesVO } from '../../domain/value-objects/Coordinates.vo';
 import { NearbyParkLimitByRadius } from '../../domain/constants/parking.constants';
 import {
   NearbyParkingItem,
+  ParkingPricing,
   ParkingRadius,
   ParkingSort,
 } from '../../domain/types/parking.types';
@@ -18,6 +19,8 @@ export interface FindNearbyParkingsRequest {
   minSpots?: number;
   availableOnly?: boolean;
   verifiedOnly?: boolean;
+  /** Totally free (`free`) or partially free (`partial`) only; absent: both. */
+  pricing?: ParkingPricing;
   sort?: ParkingSort;
 }
 
@@ -41,6 +44,7 @@ export class FindNearbyParkingsUseCase {
       minSpots,
       availableOnly,
       verifiedOnly,
+      pricing,
       sort = 'distance',
     } = request;
 
@@ -59,6 +63,7 @@ export class FindNearbyParkingsUseCase {
         minSpots,
         available: availableOnly,
         verified: verifiedOnly,
+        pricing,
       },
     );
 

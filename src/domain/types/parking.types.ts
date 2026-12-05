@@ -7,6 +7,8 @@ export interface FindNearByOptions {
   available?: boolean;
   minSpots?: number;
   verified?: boolean;
+  /** Totally free or partially free only (decisions.md, 2026-12-05); absent: both. */
+  pricing?: ParkingPricing;
   limit?: number;
 }
 

@@ -120,6 +120,7 @@ describe('FindNearbyParkingsUseCase', () => {
         minSpots: 10,
         availableOnly: true,
         verifiedOnly: true,
+        pricing: 'free',
       });
 
       expect(findNearByWithDetails).toHaveBeenCalledWith(expect.anything(), {
@@ -128,6 +129,7 @@ describe('FindNearbyParkingsUseCase', () => {
         minSpots: 10,
         available: true,
         verified: true,
+        pricing: 'free',
       });
     });
 
