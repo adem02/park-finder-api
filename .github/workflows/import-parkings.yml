@@ -2,12 +2,15 @@ name: Import parkings
 
 # Lancé à la main (Actions → Import parkings → Run workflow), jamais automatiquement.
 # Par défaut, simulation : le bilan s'affiche et rien n'est écrit. Cocher « apply » pour écrire.
-# Rejouable sans risque : les parkings déjà présents (ou à moins de 50 m) sont ignorés.
+# Rejouable sans risque : les lieux déjà présents (ou à moins de 50 m pour un parking, 15 m pour une
+# place en rue) sont ignorés. Un fichier peut aussi corriger la gratuité des lieux du compte système.
+# Fichiers (NDJSON compressé, lu en flux) : seed/production/<zone>-gratuits.ndjson.gz,
+# <zone>-semi-gratuits-parkings.ndjson.gz, <zone>-corrections.ndjson.gz (la voirie attend le filtre « gratuit »).
 on:
   workflow_dispatch:
     inputs:
       file:
-        description: Fichier préparé par parkings-data/scripts/build_prod_import.py
+        description: Fichier(s) préparé(s) par parkings-data/scripts/build_import.py (workspace), séparés par des espaces
         default: seed/production/reims-free-parkings.json
         required: true
       apply:
@@ -27,7 +30,7 @@ jobs:
   import:
     name: import
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     environment: production
     steps:
       - uses: actions/checkout@v5
@@ -48,8 +51,16 @@ jobs:
           FILE: ${{ inputs.file }}
           APPLY: ${{ inputs.apply }}
         run: |
+          # Liste de fichiers séparés par des espaces ; chacun doit être un fichier de seed/production.
+          read -r -a files <<< "$FILE"
+          for f in "${files[@]}"; do
+            case "$f" in
+              seed/production/*.ndjson.gz|seed/production/*.json) ;;
+              *) echo "Fichier refusé (hors de seed/production) : $f"; exit 1 ;;
+            esac
+          done
           if [ "$APPLY" = "true" ]; then
-            yarn import:parkings "$FILE" --apply
+            yarn import:parkings "${files[@]}" --apply
           else
-            yarn import:parkings "$FILE"
+            yarn import:parkings "${files[@]}"
           fi

@@ -1,129 +1,80 @@
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sql, TransactionRollbackError } from 'drizzle-orm';
 import { DrizzleService } from '../src/infrastructure/orm/drizzle/Drizzle.service';
-import { parkings } from '../src/infrastructure/orm/drizzle/schema';
+import { DUPLICATE_RADIUS_BY_KIND } from '../src/domain/constants/parking.constants';
 import {
-  DUPLICATE_PARKING_RADIUS_METERS,
-  PARKING_NAME_MAX_LENGTH,
-  PARKING_NAME_MIN_LENGTH,
-  PARKING_TOTAL_SPOTS_MAX,
-  PARKING_TOTAL_SPOTS_MIN,
-  PARKING_KINDS,
-} from '../src/domain/constants/parking.constants';
-import type { ParkingKind } from '../src/domain/types/parking.types';
-import { SYSTEM_USER } from '../src/domain/constants/user.constants';
+  ImportMeta,
+  ImportSource,
+  openImportSource,
+} from './import/import-source';
+import { importParkings, validateImportSource } from './import/parkings-import';
 
 /**
  * Importe des parkings réels, production comprise : aucune donnée fictive, contrairement à `yarn seed`.
- * Le fichier vient de parkings-data/scripts/build_prod_import.py (dépôt workspace).
+ * Les fichiers viennent de parkings-data/scripts/build_import.py (dépôt workspace) : NDJSON compressé
+ * (`<zone>-gratuits.ndjson.gz`), lu en flux ; les fichiers JSON de première génération restent lus.
+ * La logique est dans seed/import/ (testée en intégration).
  *
  * - **Simulation par défaut** : tout est exécuté puis annulé, le bilan est donc exact. `--apply` pour écrire.
- * - **Rejouable** : un parking est ignoré si son id existe déjà ou s'il y a un parking à moins de 50 m
- *   (même règle anti-doublon que l'ajout dans l'app, qui protège aussi les ajouts des utilisateurs).
+ * - **Deux passes** : tous les fichiers sont lus et validés d'abord ; rien n'est écrit si l'un est invalide.
+ * - **Rejouable** : un lieu est ignoré si son id existe déjà ou s'il y a un lieu trop proche
+ *   (même règle anti-doublon que l'ajout dans l'app : 50 m pour un parking, 15 m pour une place en rue).
+ * - **Gratuité partielle** : validée par le domaine (`FreeConditionsVO`), comme un ajout dans l'app.
+ * - **Corrections** (lignes `correction`) : seulement les lieux encore détenus par le compte système.
  * - **Auteur** : le compte système « PlaceGratos », sans identifiants (personne ne peut s'y connecter),
  *   et sans points : il n'apparaît pas au classement.
  *
- * Usage : `yarn import:parkings [fichier] [--apply]`
+ * Usage : `yarn import:parkings [fichier…] [--apply]` (plusieurs fichiers : une transaction et un bilan
+ * par fichier).
  */
 
 const DEFAULT_FILE = join(__dirname, 'production', 'reims-free-parkings.json');
 
-interface ImportedParking {
-  id: string;
-  name: string;
-  totalSpots: number;
-  /** Absent : parking (valeur par défaut de la colonne). */
-  kind?: ParkingKind;
-  latitude: number;
-  longitude: number;
-}
-
-interface ImportFile {
-  city: string;
-  licence: string;
-  parkings: ImportedParking[];
-}
-
-function assertValid(parking: ImportedParking): void {
-  const problems = [
-    !/^[\w-]+$/.test(parking.id) && 'id',
-    (parking.name.length < PARKING_NAME_MIN_LENGTH ||
-      parking.name.length > PARKING_NAME_MAX_LENGTH) &&
-      'name',
-    (!Number.isInteger(parking.totalSpots) ||
-      parking.totalSpots < PARKING_TOTAL_SPOTS_MIN ||
-      parking.totalSpots > PARKING_TOTAL_SPOTS_MAX) &&
-      'totalSpots',
-    Math.abs(parking.latitude) > 90 && 'latitude',
-    Math.abs(parking.longitude) > 180 && 'longitude',
-    parking.kind !== undefined &&
-      !(PARKING_KINDS as readonly string[]).includes(parking.kind) &&
-      'kind',
-  ].filter(Boolean);
-  if (problems.length > 0) {
-    throw new Error(`Parking ${parking.id} invalide : ${problems.join(', ')}.`);
-  }
-}
-
 async function main(): Promise<void> {
   const apply = process.argv.includes('--apply');
-  const file =
-    process.argv.slice(2).find((arg) => !arg.startsWith('--')) ?? DEFAULT_FILE;
-  const data = JSON.parse(readFileSync(file, 'utf8')) as ImportFile;
-  data.parkings.forEach(assertValid);
+  const files = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
+
+  // Première passe : chaque fichier est lu en flux et validé, avant toute écriture.
+  const sources: {
+    source: ImportSource;
+    counts: { parkings: number; corrections: number };
+    meta: ImportMeta;
+  }[] = [];
+  for (const file of files.length > 0 ? files : [DEFAULT_FILE]) {
+    const source = await openImportSource(file);
+    try {
+      const counts = await validateImportSource(source);
+      sources.push({ source, counts, meta: await source.meta() });
+    } catch (error) {
+      throw new Error(`${file} : ${(error as Error).message}`);
+    }
+  }
 
   const drizzleService = new DrizzleService();
-  const inserted: string[] = [];
-  const skipped: string[] = [];
-
   try {
-    await drizzleService.db.transaction(async (tx) => {
-      // The PlaceGratos account, author of imported parkings, exists since migration 0007.
-      for (const parking of data.parkings) {
-        const point = sql`ST_SetSRID(ST_MakePoint(${parking.longitude}, ${parking.latitude}), 4326)::geography`;
-        const { rows } = await tx.execute<{ taken: boolean }>(sql`
-          SELECT EXISTS (
-            SELECT 1 FROM parkings
-            WHERE id = ${parking.id}
-               OR ST_DWithin(location, ${point}, ${DUPLICATE_PARKING_RADIUS_METERS})
-          ) AS taken
-        `);
-        if (rows[0]?.taken) {
-          skipped.push(parking.name);
-          continue;
-        }
-
-        await tx.insert(parkings).values({
-          ...parking,
-          photos: [],
-          addedById: SYSTEM_USER.id,
-          createdAt: new Date(),
-        });
-        await tx.execute(
-          sql`UPDATE parkings SET location = ${point} WHERE id = ${parking.id}`,
+    for (const { source, counts, meta } of sources) {
+      const report = await importParkings(drizzleService, source, { apply });
+      const mode = apply ? 'Import' : 'Simulation (rien n’est écrit)';
+      const verb = apply ? 'ajoutés' : 'seraient ajoutés';
+      console.log(
+        `${mode} : ${source.label} (${meta.city}), ${counts.parkings} lieux et ${counts.corrections} corrections dans le fichier.`,
+      );
+      console.log(`- ${report.inserted.length} ${verb}`);
+      console.log(
+        `- ${report.skipped.length} ignorés (déjà présents, ou lieu à moins de ${DUPLICATE_RADIUS_BY_KIND.parking} m pour un parking, ${DUPLICATE_RADIUS_BY_KIND.street} m pour une place en rue)`,
+      );
+      if (counts.corrections > 0) {
+        console.log(
+          `- ${report.corrected.length} corrigés, ${report.notCorrected.length} non corrigés (absents ou plus détenus par le compte système)`,
         );
-        inserted.push(parking.name);
+        if (report.notCorrected.length > 0) {
+          console.log(`  ${report.notCorrected.join(', ')}`);
+        }
       }
-
-      if (!apply) tx.rollback();
-    });
-  } catch (error) {
-    if (!(error instanceof TransactionRollbackError)) throw error;
+    }
+    if (!apply) console.log('Relancer avec --apply pour écrire.');
   } finally {
     await drizzleService.onModuleDestroy();
   }
-
-  const mode = apply ? 'Import' : 'Simulation (rien n’est écrit)';
-  console.log(
-    `${mode} : ${data.city}, ${data.parkings.length} parkings dans le fichier.`,
-  );
-  console.log(`- ${inserted.length} ${apply ? 'ajoutés' : 'seraient ajoutés'}`);
-  console.log(
-    `- ${skipped.length} ignorés (déjà présents ou parking à moins de ${DUPLICATE_PARKING_RADIUS_METERS} m)`,
-  );
-  if (skipped.length > 0) console.log(`  ${skipped.join(', ')}`);
-  if (!apply) console.log('Relancer avec --apply pour écrire.');
 }
 
 main().catch((error: unknown) => {
