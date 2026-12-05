@@ -128,6 +128,34 @@ describe('DrizzleParkingRepository (integration)', () => {
       expect(items.map((item) => item.parking.id)).toEqual([big.id]);
     });
 
+    it('applies the pricing filter before the limit: a totally free parking further away is still found', async () => {
+      const partialNear = await factory
+        .parking()
+        .partiallyFree()
+        .withCoordinates(north(10).lat, north(10).lng)
+        .create();
+      await factory
+        .parking()
+        .partiallyFree()
+        .withCoordinates(north(20).lat, north(20).lng)
+        .create();
+      const freeFar = await at(300, 5);
+
+      const free = await repository.findNearByWithDetails(center(), {
+        radius: 1000,
+        limit: 2,
+        pricing: 'free',
+      });
+      const partial = await repository.findNearByWithDetails(center(), {
+        radius: 1000,
+        limit: 1,
+        pricing: 'partial',
+      });
+
+      expect(free.map((item) => item.parking.id)).toEqual([freeFar.id]);
+      expect(partial.map((item) => item.parking.id)).toEqual([partialNear.id]);
+    });
+
     it('keeps only verified parkings (net score above 10) when asked', async () => {
       await at(10, 5);
       const verified = await at(50, 5);

@@ -17,7 +17,10 @@ import type {
   ParkingRadius,
   ParkingSort,
 } from '../../../domain/types/parking.types';
-import { PARKING_RADIUS_VALUES } from '../../../domain/constants/parking.constants';
+import {
+  PARKING_PRICINGS,
+  PARKING_RADIUS_VALUES,
+} from '../../../domain/constants/parking.constants';
 import { FindNearbyParkingsResponse } from '../../../application/parking/FindNearbyParkings.use-case';
 
 const PARKING_SORT_VALUES: ParkingSort[] = ['distance', 'recent', 'popularity'];
@@ -85,6 +88,17 @@ export class FindNearbyParkingsQueryDto {
   @IsBoolean()
   @Transform(toBoolean)
   verifiedOnly?: boolean;
+
+  @ApiProperty({
+    required: false,
+    enum: PARKING_PRICINGS,
+    example: 'free',
+    description:
+      'Only totally free (`free`) or partially free (`partial`) places, applied before the limit (default: both)',
+  })
+  @IsOptional()
+  @IsIn(PARKING_PRICINGS)
+  pricing?: ParkingPricing;
 
   @ApiProperty({
     required: false,

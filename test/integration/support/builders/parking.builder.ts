@@ -15,6 +15,8 @@ export interface ParkingRow {
   longitude: number;
   addedById: string;
   createdAt: Date;
+  pricing?: 'free' | 'partial';
+  freeFirstMinutes?: number | null;
 }
 
 // Reims city center — keeps default test data realistic for a France-only app.
@@ -60,6 +62,13 @@ export class ParkingBuilder {
 
   withCreatedAt(createdAt: Date): this {
     this.row.createdAt = createdAt;
+    return this;
+  }
+
+  /** Partially free: the first minutes are free (the simplest valid condition). */
+  partiallyFree(freeFirstMinutes = 30): this {
+    this.row.pricing = 'partial';
+    this.row.freeFirstMinutes = freeFirstMinutes;
     return this;
   }
 
